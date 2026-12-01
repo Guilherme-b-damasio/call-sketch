@@ -119,7 +119,7 @@ export function HistoryDialog({
     <AnimatePresence>
       {open && (
         <motion.div
-          className="fixed inset-0 z-50 grid bg-black/30 p-4 backdrop-blur-sm dark:bg-black/50"
+          className="fixed inset-0 z-50 grid bg-black/30 px-4 pb-4 pt-16 backdrop-blur-sm dark:bg-black/50"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
