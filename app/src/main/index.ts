@@ -8,6 +8,7 @@ import { type LLM, makeLLM } from './claude'
 import { listModels } from './openai'
 import { Engine, resolveEngine } from './engine'
 import { History } from './history'
+import { detectTurnCommand } from '@shared/round'
 import { makeMinutes } from './minutes'
 import { ensureVoiceModel } from './voices'
 import { loadModes, type Mode, modeInfo } from './modes'
@@ -103,6 +104,7 @@ engine.on('event', (e) => {
     case 'line': {
       const { type: _, speaker, ...line } = e
       store.addLine(speaker ? { ...line, speaker } : line)
+      passTurnByVoice(line.text)
       break
     }
     case 'remove':
@@ -310,6 +312,15 @@ store.on('change', (s) => {
   for (const w of [mainWin, overlayWin]) if (w && !w.isDestroyed()) w.webContents.send('state', s)
 })
 
+/** Na rodada, "proximo" ou "passo pra Ana" passa a vez. */
+function passTurnByVoice(text: string): void {
+  const r = store.state.round
+  if (!r || r.done) return
+  const cmd = detectTurnCommand(text, r.people)
+  if (cmd === 'next') store.nextTurn()
+  else if (cmd !== null) store.setTurn(cmd)
+}
+
 // -------------------------------------------------------------------- IPC
 
 function selectMode(mode: string): void {
@@ -381,6 +392,14 @@ ipcMain.handle('reset', () => {
   store.reset()
   engine.resetSpeakers()
 })
+ipcMain.handle('round:start', (_, people: unknown, daily: boolean) => {
+  if (!Array.isArray(people)) return
+  if (!store.startRound(people.map(String))) return
+  if (daily === true && modes.has('daily') && store.state.mode !== 'daily') selectMode('daily')
+})
+ipcMain.handle('round:turn', (_, index: number) => store.setTurn(Number(index)))
+ipcMain.handle('round:next', () => store.nextTurn())
+ipcMain.handle('round:end', () => store.endRound())
 ipcMain.handle('speaker:rename', (_, n: number, name: string) => {
   if (Number.isInteger(n) && n > 0 && n < 100) store.renameSpeaker(n, String(name ?? ''))
 })
@@ -482,6 +501,7 @@ app.whenReady().then(() => {
   globalShortcut.register('CommandOrControl+Shift+D', () => sketcher.requestNow())
   globalShortcut.register('CommandOrControl+Shift+O', () => toggleOverlay())
   globalShortcut.register('CommandOrControl+Shift+P', () => store.setPaused(!store.state.paused))
+  globalShortcut.register('CommandOrControl+Shift+N', () => store.nextTurn())
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createMainWindow()

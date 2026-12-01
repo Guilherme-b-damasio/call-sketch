@@ -3,6 +3,7 @@
  * em aberto; o resto (data, diagramas, notas de validacao, transcricao) sai direto do historico,
  * sem passar pela IA, pra nao inventar nada.
  */
+import { clock } from '@shared/round'
 import { lineAuthor } from '@shared/speakers'
 import type { CallRecord, Line } from '@shared/types'
 import type { LLM } from './llm'
@@ -131,6 +132,12 @@ export function renderMinutes(rec: CallRecord, parts: MinutesParts, modeName: (i
     '',
   )
   if (parts.open.length) out.push('## Pontos em aberto', '', list(parts.open, ''), '')
+  if (rec.round?.people.length) {
+    const total = rec.round.spent.reduce((x, y) => x + y, 0)
+    out.push('## Rodada', '', '| Pessoa | Tempo |', '|---|---|')
+    rec.round.people.forEach((p, i) => out.push(`| ${p.replace(/\|/g, '/')} | ${rec.round!.spent[i] ? clock(rec.round!.spent[i]) : '—'} |`))
+    out.push(`| **Total** | **${clock(total)}** |`, '')
+  }
 
   const diagrams = finalDiagrams(rec)
   if (diagrams.length) {

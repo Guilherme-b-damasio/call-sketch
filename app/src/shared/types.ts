@@ -1,4 +1,5 @@
 /** Tipos compartilhados entre o processo principal (main) e a interface (renderer). */
+import type { Round } from './round'
 
 export type Who = 'call' | 'eu' | 'nota'
 
@@ -9,6 +10,7 @@ export interface Line {
   t: string // HH:MM:SS
   ts: number // epoch em segundos
   speaker?: number // so na call, com o reconhecimento de voz ligado: Pessoa 1, 2, ...
+  turn?: string // na rodada: de quem era a vez quando isso foi dito
 }
 
 export type CheckKind = 'errado' | 'duvida'
@@ -64,6 +66,7 @@ export interface CallRecord {
   versions: DiagramVersion[]
   minutes?: string // ata em Markdown, se ja foi gerada
   speakers?: Record<string, string> // nomes dados as pessoas da call
+  round?: { people: string[]; spent: number[] } // tempo de cada pessoa na rodada
 }
 
 export interface CallSummary {
@@ -125,6 +128,7 @@ export interface AppState {
   locked: string[] // da aba ativa
   suggestions: Suggestion[] // de quem assiste, esperando aceitar/recusar
   speakers: Record<string, string> // nome dado a cada pessoa da call ("1" -> "Ana")
+  round: Round | null // rodada da daily: de quem e a vez
 }
 
 /** O que quem assiste a sessao recebe (so o desenho, nunca a conversa). */
@@ -136,6 +140,7 @@ export interface ShareView {
   activity: Activity
   paused: boolean
   layout?: Layout
+  turn?: { people: string[]; current: number; done: boolean } // rodada, pra quem assiste ver de quem e a vez
 }
 
 export type ShareState = 'off' | 'starting' | 'on' | 'error'
@@ -311,6 +316,11 @@ export interface Api {
   resolveSuggestion(id: string, accept: boolean): Promise<void>
   /** Da nome a uma pessoa da call (vazio volta a ser "Pessoa N"). */
   renameSpeaker(n: number, name: string): Promise<void>
+  /** Rodada da daily: comeca com essas pessoas (e troca o desenho pra Daily, se pedir). */
+  startRound(people: string[], daily: boolean): Promise<void>
+  setTurn(index: number): Promise<void>
+  nextTurn(): Promise<void>
+  endRound(): Promise<void>
   /** Abre a sessao de outra pessoa numa janela (aceita o link https ou callsketch://). */
   joinSession(link: string): Promise<void>
   onState(cb: (s: AppState) => void): () => void

@@ -37,6 +37,7 @@ export class History {
   private last = new Map<string, string>() // aba -> ultima versao gravada (texto + posicoes)
   private epoch: number
   private timer: NodeJS.Timeout | null = null
+  private round: AppState['round'] = null // a ultima rodada da call (fica mesmo depois de encerrar)
 
   constructor(
     private readonly dir: string,
@@ -53,6 +54,7 @@ export class History {
   private fresh(): CallRecord {
     const t = this.now()
     this.last.clear()
+    this.round = null
     return { id: newId(t), startedAt: t, endedAt: t, lines: [], checks: [], versions: [] }
   }
 
@@ -72,7 +74,11 @@ export class History {
   private onChange(s: AppState): void {
     this.rollIfReset()
     const speakers = Object.keys(s.speakers).length ? s.speakers : undefined
-    if (s.lines === this.cur.lines && s.checks === this.cur.checks && speakers === this.cur.speakers) return
+    if (s.round) this.round = s.round
+    const round = this.round ? { people: this.round.people, spent: this.round.spent } : undefined
+    const sameRound = JSON.stringify(round) === JSON.stringify(this.cur.round)
+    if (s.lines === this.cur.lines && s.checks === this.cur.checks && speakers === this.cur.speakers && sameRound) return
+    this.cur.round = round
     this.cur.lines = s.lines
     this.cur.checks = s.checks
     this.cur.speakers = speakers

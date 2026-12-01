@@ -113,6 +113,7 @@ export class Sketcher {
           modeChanged,
           locked: s.locked,
           speakers: s.speakers,
+          round: s.round,
         }),
       )
       if (this.store.resetCount !== epoch) return true // limparam enquanto desenhava: o desenho velho nao volta

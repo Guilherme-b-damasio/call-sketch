@@ -56,6 +56,7 @@ function replayState(rec: CallRecord, tabId: string, idx: number): AppState {
     locked: [],
     suggestions: [],
     speakers: {},
+    round: null,
   }
 }
 
