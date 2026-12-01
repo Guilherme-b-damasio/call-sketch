@@ -4,6 +4,7 @@ import { Canvas } from './components/Canvas'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { HistoryDialog, type HistoryView } from './components/HistoryDialog'
 import { ModeBar } from './components/ModeBar'
+import { RoundBar } from './components/Round'
 import { Overlay } from './components/Overlay'
 import { SessionDialog } from './components/SessionDialog'
 import { SettingsDialog } from './components/SettingsDialog'
@@ -45,13 +46,14 @@ export function App() {
       {state && (
         <div className="flex h-screen flex-col overflow-hidden">
           <TitleBar state={state} brand={!splash} onSettings={openSettings} onSession={openSession} onHistory={openHistory} onMinutes={openMinutes} />
-          <ModeBar modes={modes} mode={state.mode} activeMode={state.activeMode} single={state.tabs.length < 2} />
+          <ModeBar modes={modes} mode={state.mode} activeMode={state.activeMode} single={state.tabs.length < 2} rounding={!!state.round} speakers={state.speakers} />
           <TabStrip tabs={state.tabs} active={state.activeTab} modes={modes} />
           <main className="flex min-h-0 flex-1">
             <section className="relative min-w-0 flex-1">
               <ErrorBoundary>
                 <Canvas state={state} modeName={modes.find((m) => m.id === state.activeMode)?.name} onSettings={openSettings} />
               </ErrorBoundary>
+              <AnimatePresence>{state.round && <RoundBar key="round" round={state.round} />}</AnimatePresence>
               <Toasts error={state.error} speaking={state.speaking} />
             </section>
             <ErrorBoundary>

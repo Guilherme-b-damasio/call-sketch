@@ -85,6 +85,7 @@ export function Canvas({ state, modeName, onSettings, compact = false, empty, on
             compact={compact}
             dark={dark}
             fileName={fileName}
+            highlight={state.round && !state.round.done ? state.round.people[state.round.current] : undefined}
           />
         </Suspense>
       ) : (
