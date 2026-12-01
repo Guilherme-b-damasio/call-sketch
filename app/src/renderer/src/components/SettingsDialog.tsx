@@ -1,7 +1,7 @@
 import { CircleCheck, CircleX, ExternalLink, FolderOpen, LoaderCircle, RefreshCw, X } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useState } from 'react'
-import { LLM_PRESETS, type LLMTest, type Settings, VOICES } from '@shared/types'
+import { LLM_PRESETS, type LLMTest, type Settings } from '@shared/types'
 import { api } from '../hooks'
 import { cx } from './ui'
 
@@ -268,7 +268,7 @@ export function SettingsDialog({ open, onClose }: { open: boolean; onClose: () =
     <AnimatePresence>
       {open && s && (
         <motion.div
-          className="fixed inset-0 z-50 grid place-items-center bg-black/30 p-6 backdrop-blur-sm dark:bg-black/50"
+          className="fixed inset-0 z-50 grid place-items-center bg-black/30 px-6 pb-6 pt-16 backdrop-blur-sm dark:bg-black/50"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
@@ -374,17 +374,6 @@ export function SettingsDialog({ open, onClose }: { open: boolean; onClose: () =
                     </span>
                   </div>
                 </Field>
-              </Section>
-
-              <Section title="Voz">
-                <Field label="Anunciar o modo" hint="Avisa em voz alta quando muda o tipo de diagrama.">
-                  <Toggle checked={s.voice} onChange={(v) => set('voice', v)} label="Anunciar o modo" />
-                </Field>
-                {s.voice && (
-                  <Field label="Voz">
-                    <Select value={s.voiceName} options={VOICES} onChange={(v) => set('voiceName', v)} />
-                  </Field>
-                )}
               </Section>
 
               <Section title="Áudio">

@@ -169,8 +169,6 @@ export interface Settings {
   llmModel: string
   drawGap: number // segundos minimos entre dois desenhos
   checkEvery: number // segundos; 0 desliga
-  voice: boolean
-  voiceName: string
   mic: boolean
   whisper: string
   language: string
@@ -190,8 +188,6 @@ export const DEFAULT_SETTINGS: Settings = {
   llmModel: 'qwen2.5:7b',
   drawGap: 4,
   checkEvery: 30,
-  voice: true,
-  voiceName: 'pt-BR-AntonioNeural',
   mic: true,
   whisper: 'auto',
   language: 'pt',
@@ -279,12 +275,6 @@ export interface LLMTest {
   ok: boolean
   msg: string
 }
-
-export const VOICES = [
-  { id: 'pt-BR-AntonioNeural', name: 'Antonio' },
-  { id: 'pt-BR-FranciscaNeural', name: 'Francisca' },
-  { id: 'pt-BR-ThalitaMultilingualNeural', name: 'Thalita' },
-]
 
 /** API exposta pelo preload em window.api */
 export interface Api {
