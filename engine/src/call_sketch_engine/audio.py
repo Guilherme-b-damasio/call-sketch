@@ -6,6 +6,7 @@ import logging
 import queue
 import threading
 import warnings
+from collections.abc import Callable
 
 import numpy as np
 
@@ -78,22 +79,82 @@ class AudioCapture(threading.Thread):
         chunker: PhraseChunker,
         muted: threading.Event,
         stop: threading.Event,
+        on_error: Callable[[str], None] = lambda _msg: None,
     ) -> None:
         super().__init__(name=f"capture-{who}", daemon=True)
         self.who, self.device, self.out, self.chunker = who, device, out, chunker
-        self.muted, self.stop = muted, stop
+        self.muted, self.stop, self.on_error = muted, stop, on_error
 
     def run(self) -> None:
+        try:
+            self._run_soundcard()
+        except Exception as e:
+            # alguns fones/headsets USB usam um formato que o soundcard nao abre (AssertionError no
+            # WASAPI); o miniaudio abre qualquer um. O loopback do sistema so existe no soundcard.
+            if self.stop.is_set() or self.who == "call":
+                log.exception("captura %s parou", self.who)
+                self.on_error(f"parou de ouvir {self._label()}: {e.__class__.__name__}")
+                return
+            log.warning("soundcard nao abriu %s (%s); vai pelo miniaudio", self.who, e.__class__.__name__)
+            try:
+                self._run_miniaudio()
+            except Exception as e2:
+                log.exception("captura %s parou", self.who)
+                name = getattr(self.device, "name", "?")
+                self.on_error(f"não consegui ouvir {self._label()} ({name}): {e2}")
+
+    def _label(self) -> str:
+        return "o microfone" if self.who == "eu" else "o som da call"
+
+    def _handle(self, block: np.ndarray) -> None:
+        if self.muted.is_set():  # a propria voz do call-sketch esta tocando
+            self.chunker.reset()
+            return
+        phrase = self.chunker.feed(block)
+        if phrase is not None:
+            self.out.put((self.who, phrase))
+
+    def _run_soundcard(self) -> None:
         frames = int(CAPTURE_RATE * self.chunker.block_sec)
         with self.device.recorder(samplerate=CAPTURE_RATE) as rec:
             while not self.stop.is_set():
-                block = to_16k_mono(rec.record(numframes=frames))
-                if self.muted.is_set():  # a propria voz do call-sketch esta tocando
-                    self.chunker.reset()
-                    continue
-                phrase = self.chunker.feed(block)
-                if phrase is not None:
-                    self.out.put((self.who, phrase))
+                self._handle(to_16k_mono(rec.record(numframes=frames)))
+
+    def _run_miniaudio(self) -> None:
+        import miniaudio
+
+        name = getattr(self.device, "name", "")
+        dev_id = next((d["id"] for d in miniaudio.Devices().get_captures() if d["name"] == name), None)
+        size = int(WHISPER_RATE * self.chunker.block_sec)
+        pending: list[np.ndarray] = []
+        have = 0
+
+        def sink():
+            nonlocal have
+            while True:
+                data = yield
+                chunk = np.frombuffer(data, dtype=np.float32)
+                pending.append(chunk)
+                have += len(chunk)
+                while have >= size:
+                    buf = np.concatenate(pending)
+                    self._handle(buf[:size].copy())
+                    rest = buf[size:]
+                    pending[:] = [rest] if len(rest) else []
+                    have = len(rest)
+
+        capture = miniaudio.CaptureDevice(
+            input_format=miniaudio.SampleFormat.FLOAT32, nchannels=1, sample_rate=WHISPER_RATE,
+            buffersize_msec=100, device_id=dev_id,
+        )
+        gen = sink()
+        next(gen)
+        capture.start(gen)
+        log.info("ouvindo %s pelo miniaudio", name or "o microfone padrao")
+        try:
+            self.stop.wait()
+        finally:
+            capture.close()
 
 
 # dispositivos virtuais que trazem o som do sistema (no macOS nao existe loopback nativo)
