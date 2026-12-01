@@ -112,7 +112,8 @@ def main(argv: list[str] | None = None) -> None:
         emit("error", msg="nenhum dispositivo de audio para ouvir (sem som do sistema e sem microfone)")
         sys.exit(2)
     for who, dev, _name in sources:
-        AudioCapture(who, dev, audio_q, PhraseChunker(max_sec=args.max_phrase), muted, stop).start()
+        chunker = PhraseChunker(max_sec=args.max_phrase)
+        AudioCapture(who, dev, audio_q, chunker, muted, stop, lambda msg: emit("error", msg=msg)).start()
     Transcriber(model, audio_q, args.language, on_text, stop).start()
     voice = Voice(muted, lambda on, text: emit("speaking", on=on, text=text))
     voice.start()

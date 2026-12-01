@@ -1,10 +1,12 @@
 /**
  * Varios diagramas da mesma conversa, em abas. Com uma aba so, aparece so o botao "+ Diagrama"
- * no fim da barra de modos; com duas ou mais, aparece a faixa de abas em cima do desenho.
+ * no fim da barra de modos (abre uma janela pra escolher o tipo); com duas ou mais, aparece a
+ * faixa de abas em cima do desenho.
  */
 import { Plus, X } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { AUTO, type ModeInfo, type Tab } from '@shared/types'
 import { api } from '../hooks'
 import { cx, ModeIcon } from './ui'
@@ -15,70 +17,112 @@ export function tabTitle(tab: Tab, modes: ModeInfo[]): string {
   return modes.find((m) => m.id === id)?.name ?? id
 }
 
-/** "+ Diagrama": escolhe o modo do diagrama novo. */
+/** "+ Diagrama": abre a janela pra escolher o tipo do diagrama novo. */
 export function NewTabButton({ modes, compact = false }: { modes: ModeInfo[]; compact?: boolean }) {
   const [open, setOpen] = useState(false)
-  const box = useRef<HTMLDivElement>(null)
-
-  useEffect(() => {
-    if (!open) return
-    const close = (e: PointerEvent | KeyboardEvent) => {
-      if (e instanceof KeyboardEvent ? e.key === 'Escape' : !box.current?.contains(e.target as Node)) setOpen(false)
-    }
-    window.addEventListener('pointerdown', close)
-    window.addEventListener('keydown', close)
-    return () => {
-      window.removeEventListener('pointerdown', close)
-      window.removeEventListener('keydown', close)
-    }
-  }, [open])
-
-  const all = [{ id: AUTO, name: 'Automático', description: 'A IA escolhe pelo assunto' }, ...modes]
   return (
-    <div ref={box} className="relative shrink-0">
+    <>
       <button
         type="button"
         title="Abre outro diagrama da mesma conversa, numa aba nova"
-        aria-expanded={open}
-        onClick={() => setOpen((v) => !v)}
+        aria-haspopup="dialog"
+        onClick={() => setOpen(true)}
         className={cx(
-          'flex items-center gap-1 rounded-lg text-[13px] font-medium text-zinc-500 transition-colors hover:bg-zinc-900/5 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-white/6 dark:hover:text-zinc-100',
+          'flex shrink-0 items-center gap-1 rounded-lg text-[13px] font-medium text-zinc-500 transition-colors hover:bg-zinc-900/5 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-white/6 dark:hover:text-zinc-100',
           compact ? 'size-7 justify-center' : 'px-2.5 py-1.5',
         )}
       >
         <Plus className="size-3.5" />
         {!compact && 'Diagrama'}
       </button>
-      <AnimatePresence>
-        {open && (
+      <NewDiagramDialog open={open} modes={modes} onClose={() => setOpen(false)} />
+    </>
+  )
+}
+
+function NewDiagramDialog({ open, modes, onClose }: { open: boolean; modes: ModeInfo[]; onClose: () => void }) {
+  useEffect(() => {
+    if (!open) return
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [open, onClose])
+
+  const pick = (id: string) => {
+    onClose()
+    void api.addTab(id)
+  }
+  const all = [{ id: AUTO, name: 'Automático', description: 'A IA escolhe o tipo pelo assunto da conversa e troca quando ele mudar.' }, ...modes]
+
+  return createPortal(
+    <AnimatePresence>
+      {open && (
+        <motion.div
+          className="fixed inset-0 z-50 grid place-items-center bg-black/30 px-6 pb-6 pt-16 backdrop-blur-sm dark:bg-black/50"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          onMouseDown={(e) => e.target === e.currentTarget && onClose()}
+        >
           <motion.div
-            role="menu"
-            initial={{ opacity: 0, y: -4, scale: 0.97 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -4, scale: 0.97 }}
-            transition={{ duration: 0.14 }}
-            className="absolute right-0 top-full z-40 mt-1.5 w-60 rounded-xl border border-zinc-200 bg-white p-1 shadow-xl dark:border-white/10 dark:bg-ink-850"
+            role="dialog"
+            aria-modal
+            aria-labelledby="new-diagram-title"
+            initial={{ opacity: 0, scale: 0.96, y: 8 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.97, y: 4 }}
+            transition={{ type: 'spring', stiffness: 500, damping: 36 }}
+            className="flex max-h-full w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-zinc-200 bg-zinc-50 shadow-2xl dark:border-white/10 dark:bg-ink-850"
           >
-            <p className="px-2.5 pb-1 pt-1.5 text-[11px] font-medium text-zinc-400">Novo diagrama da mesma conversa</p>
-            {all.map((m) => (
+            <header className="flex items-start justify-between gap-4 border-b border-zinc-200 px-5 py-3.5 dark:border-white/8">
+              <div>
+                <h2 id="new-diagram-title" className="text-[15px] font-semibold tracking-tight">
+                  Novo diagrama
+                </h2>
+                <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
+                  Abre numa aba nova, desenhado a partir da mesma conversa.
+                </p>
+              </div>
               <button
-                key={m.id}
                 type="button"
-                role="menuitem"
-                onClick={() => {
-                  setOpen(false)
-                  void api.addTab(m.id)
-                }}
-                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[13px] hover:bg-zinc-900/5 dark:hover:bg-white/6"
+                onClick={onClose}
+                aria-label="Fechar"
+                className="grid size-7 shrink-0 place-items-center rounded-lg text-zinc-500 hover:bg-zinc-900/5 dark:hover:bg-white/8"
               >
-                <ModeIcon id={m.id} className="size-3.5 text-zinc-400" />
-                {m.name}
+                <X className="size-4" />
               </button>
-            ))}
+            </header>
+            <div className="grid grid-cols-1 gap-2 overflow-y-auto p-4 sm:grid-cols-2">
+              {all.map((m, i) => (
+                <motion.button
+                  key={m.id}
+                  type="button"
+                  onClick={() => pick(m.id)}
+                  initial={{ opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ delay: 0.02 * i, duration: 0.18 }}
+                  className={cx(
+                    'group flex items-start gap-3 rounded-xl border p-3 text-left transition-colors',
+                    m.id === AUTO
+                      ? 'border-accent-500/40 bg-accent-500/8 hover:bg-accent-500/14 sm:col-span-2'
+                      : 'border-zinc-200 bg-white hover:border-accent-400/60 hover:bg-accent-500/5 dark:border-white/8 dark:bg-ink-900 dark:hover:border-accent-400/40',
+                  )}
+                >
+                  <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-accent-500/12 text-accent-600 transition-transform group-hover:scale-105 dark:text-accent-300">
+                    <ModeIcon id={m.id} className="size-4.5" />
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block text-[13px] font-semibold">{m.name}</span>
+                    <span className="mt-0.5 block text-[12px] leading-snug text-zinc-500 first-letter:uppercase dark:text-zinc-400">{m.description}</span>
+                  </span>
+                </motion.button>
+              ))}
+            </div>
           </motion.div>
-        )}
-      </AnimatePresence>
-    </div>
+        </motion.div>
+      )}
+    </AnimatePresence>,
+    document.body,
   )
 }
 

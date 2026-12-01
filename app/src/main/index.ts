@@ -26,7 +26,6 @@ if (!app.requestSingleInstanceLock()) app.exit(0) // ja tem um aberto: ele receb
 if (app.isPackaged) app.setAsDefaultProtocolClient(PROTOCOL)
 else if (process.argv[1]) app.setAsDefaultProtocolClient(PROTOCOL, process.execPath, [resolve(process.argv[1])])
 
-const AUTO_ANNOUNCE = 'Modo automático. Vou escolher o melhor desenho conforme a conversa.'
 
 const settingsFile = join(app.getPath('userData'), 'settings.json')
 const userModesDir = join(app.getPath('userData'), 'modes')
@@ -56,15 +55,10 @@ function getLLM(): LLM {
   return llm
 }
 
-function say(text: string): void {
-  if (settings.voice) engine.say(text, settings.voiceName)
-}
-
 const sketcher = new Sketcher(store, {
   gap: () => settings.drawGap,
   llm: getLLM,
   modes: () => modes,
-  onModeChange: (m) => say(m.announce),
 })
 const validator = new Validator(store, getLLM, () => settings.checkEvery)
 
@@ -320,9 +314,7 @@ store.on('change', (s) => {
 
 function selectMode(mode: string): void {
   if (mode !== AUTO && !modes.has(mode)) throw new Error(`modo desconhecido: ${mode}`)
-  const already = mode === store.state.activeMode // o automatico pode ter acabado de escolher
   store.setMode(mode)
-  if (!already || mode === AUTO) say(mode === AUTO ? AUTO_ANNOUNCE : modes.get(mode)!.announce)
 }
 
 /** Pergunta algo bobo pra conferir conexao, chave e modelo antes de salvar. */

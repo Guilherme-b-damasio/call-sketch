@@ -10,7 +10,7 @@ export interface SketcherOptions {
   gap: () => number
   llm: () => LLM
   modes: () => Map<string, Mode>
-  onModeChange: (mode: Mode) => void
+  onModeChange?: (mode: Mode) => void
   /** Palavras faladas necessarias antes do primeiro desenho (evita desenhar um "oi" solto). */
   minWords?: number
   /** Espera depois da ultima fala antes de desenhar, pra juntar frases seguidas (ms). */
@@ -127,7 +127,7 @@ export class Sketcher {
       this.store.setDiagram(code, chosen, tabId)
       console.log(`[desenho] ${chosen ?? '-'} em ${Date.now() - this.lastStart}ms (${s.lines.length} falas)`)
       const onScreen = this.store.state.activeTab === tabId
-      if (onScreen && s.mode === AUTO && chosen && chosen !== memo.mode) this.opts.onModeChange(modes.get(chosen)!)
+      if (onScreen && s.mode === AUTO && chosen && chosen !== memo.mode) this.opts.onModeChange?.(modes.get(chosen)!)
       memo.mode = chosen ?? ''
     } catch (e) {
       this.store.setError(e instanceof Error ? e.message : String(e))

@@ -41,7 +41,7 @@
 
 ## O que é o Call Sketch
 
-O Call Sketch é um app desktop que fica ouvindo a call (o som que sai do PC mais o seu microfone), transcreve tudo **localmente com o Whisper** e pede para uma IA transformar as falas em um **diagrama que evolui ao vivo**. Ele escolhe sozinho o tipo de desenho (arquitetura, processo, mapa mental, banco de dados…), avisa em voz quando troca e tem um segundo revisor que aponta afirmações técnicas erradas.
+O Call Sketch é um app desktop que fica ouvindo a call (o som que sai do PC mais o seu microfone), transcreve tudo **localmente com o Whisper** e pede para uma IA transformar as falas em um **diagrama que evolui ao vivo**. Ele escolhe sozinho o tipo de desenho (arquitetura, processo, mapa mental, banco de dados…), troca quando o assunto muda e tem um segundo revisor que aponta afirmações técnicas erradas.
 
 Cada pessoa roda no próprio PC com **a própria IA**: o login da assinatura no Claude Code (padrão, sem custo de API), uma chave da Anthropic ou [outra IA](#outras-ias), inclusive um modelo grátis rodando no seu computador.
 
@@ -49,7 +49,7 @@ Cada pessoa roda no próprio PC com **a própria IA**: o login da assinatura no 
 
 **O quadro branco que se desenha sozinho**
 
-- Enquanto a conversa anda, a IA vai evoluindo o mesmo diagrama em vez de recomeçar. No modo automático ela escolhe o [modo](#modos) certo e avisa em voz. Dá pra ter **vários diagramas em abas** (um de arquitetura e outro de dados na mesma call) e mandar correções pela caixa de texto: "tira o Auth", "junta as filas".
+- Enquanto a conversa anda, a IA vai evoluindo o mesmo diagrama em vez de recomeçar. No modo automático ela escolhe o [modo](#modos) certo sozinha. Dá pra ter **vários diagramas em abas** (um de arquitetura e outro de dados na mesma call) e mandar correções pela caixa de texto: "tira o Auth", "junta as filas".
 
 **Um revisor técnico ouvindo junto**
 
@@ -97,7 +97,7 @@ Cada pessoa roda no próprio PC com **a própria IA**: o login da assinatura no 
 
 | Modo | Desenha | Quando |
 |---|---|---|
-| `auto` | a IA escolhe e avisa em voz quando troca | padrão |
+| `auto` | a IA escolhe e troca quando o assunto muda | padrão |
 | `brainstorm` | mapa mental | chuva de ideias |
 | `daily` | um bloco por pessoa: ✅ feito, 🔜 próximo, ⛔ bloqueio | reunião de status |
 | `arquitetura` | componentes, bancos, filas e conexões | desenho de sistema |
@@ -180,7 +180,7 @@ Não tem servidor nosso no meio. O seu próprio app serve a página, e um túnel
 
 Baixe na página de [Releases](https://github.com/Guilherme-b-damasio/call-sketch/releases): Windows (`.exe`), macOS Apple Silicon (`.dmg`) e Linux (`.deb` e `.AppImage`). As instruções de cada sistema estão na release. Quem instala ainda precisa de uma IA: o Claude Code logado, uma chave de API ou um modelo local (veja [Outras IAs](#outras-ias)).
 
-- **Áudio:** o app ouve a **saída padrão** do sistema. Se a call toca em outro dispositivo, defina esse como padrão. A voz do Call Sketch toca só para você; para o pessoal da call ouvir, é preciso um cabo virtual de áudio (ex.: VB-Cable) como microfone.
+- **Áudio:** o app ouve a **saída padrão** do sistema. Se a call toca em outro dispositivo, defina esse como padrão.
 - **macOS:** não existe captura nativa do som do sistema. Instale o [BlackHole](https://existential.audio/blackhole/) e crie um dispositivo de saída múltipla com os alto-falantes + BlackHole; o app acha o BlackHole sozinho.
 - **Uso do plano:** o desenho e a validação usam o seu limite do Claude. Se apertar, aumente os intervalos nas configurações.
 
@@ -215,7 +215,7 @@ cd ..\app; npm install
 npm run dev
 ```
 
-O app acha o motor em `engine/.venv` sozinho. Tudo o mais fica em Configurações: assinatura ou chave de API, modelo, intervalos, voz, microfone, tamanho do Whisper e idioma.
+O app acha o motor em `engine/.venv` sozinho. Tudo o mais fica em Configurações: assinatura ou chave de API, modelo, intervalos, microfone, tamanho do Whisper e idioma.
 
 <details>
 <summary><b>Gerar o instalador e publicar uma release</b></summary>
@@ -243,7 +243,6 @@ engine/                      motor de áudio em Python (fala JSON por stdin/stdo
   transcriber.py             Whisper (GPU/CPU) e filtro de alucinações
   speakers.py                separa as vozes da call (WeSpeaker via onnxruntime)
   echo.py                    tira do mic o eco do som da call
-  voice.py                   anúncio em voz (edge-tts)
 app/
   src/main/                  processo principal: IA, modos, desenho, validação, histórico, ata, sessão
   src/preload/               ponte segura entre main e interface
@@ -269,5 +268,4 @@ O Call Sketch só existe por causa destes projetos abertos:
 - [WeSpeaker](https://github.com/wenet-e2e/wespeaker) e os modelos do [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx): reconhecimento de quem fala
 - [Mermaid](https://github.com/mermaid-js/mermaid) e [React Flow](https://github.com/xyflow/xyflow): desenho e edição dos diagramas
 - [Electron](https://github.com/electron/electron), [React](https://github.com/facebook/react), [Tailwind CSS](https://github.com/tailwindlabs/tailwindcss) e [Motion](https://github.com/motiondivision/motion): o app
-- [edge-tts](https://github.com/rany2/edge-tts): os avisos em voz
 - [cloudflared](https://github.com/cloudflare/cloudflared): o link da sessão compartilhada
