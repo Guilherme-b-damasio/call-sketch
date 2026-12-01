@@ -1,5 +1,5 @@
 /** Pagina de quem assiste uma sessao: no navegador ou numa janela do app. So recebe o desenho. */
-import { AppWindow, Maximize2, PencilLine, PictureInPicture2, Radio, WifiOff } from 'lucide-react'
+import { AppWindow, Maximize2, PencilLine, PictureInPicture2, Radio, Users, WifiOff } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -129,8 +129,26 @@ function toState(view: ShareView | null): AppState {
     locked: [],
     suggestions: [],
     speakers: {},
+    round: view?.turn ? { ...view.turn, startedAt: 0, turnStartedAt: 0, spent: view.turn.people.map(() => 0) } : null,
     activeTab: '',
   }
+}
+
+/** Rodada: de quem e a vez agora (ou que ja passou por todo mundo). */
+function TurnPill({ turn }: { turn: NonNullable<ShareView['turn']> }) {
+  const who = turn.people[turn.current]
+  return (
+    <span className="inline-flex min-w-0 items-center gap-1.5 rounded-full bg-accent-500/12 px-2.5 py-0.5 text-xs font-medium text-accent-700 ring-1 ring-accent-500/25 dark:text-accent-200">
+      <Users className="size-3.5 shrink-0" />
+      {turn.done ? (
+        'Rodada concluída'
+      ) : (
+        <span className="truncate">
+          Vez de <b>{who}</b> <span className="opacity-60">· {turn.current + 1}/{turn.people.length}</span>
+        </span>
+      )}
+    </span>
+  )
 }
 
 function emptyText(link: Link, view: ShareView | null): EmptyText {
@@ -173,6 +191,7 @@ export function Viewer() {
             <ModeIcon id={view.activeMode} className="size-3.5" /> {view.modeName}
           </span>
         )}
+        {view?.turn && <TurnPill turn={view.turn} />}
         <span className="ml-auto" />
         {suggest && link === 'live' && !float.compact && <SuggestBox viewerId={viewerId} mine={mine} onSent={setMine} />}
         {float.canFloat && <FloatButton floating={float.floating} onClick={() => void float.toggle()} />}

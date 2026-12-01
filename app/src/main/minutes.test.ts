@@ -59,6 +59,16 @@ PENDÊNCIAS:
     expect(md).toContain('- `18:02:00` **Eu:** o joao sobe o redis ate sexta')
   })
 
+  it('com rodada, a ata traz o tempo de cada pessoa', () => {
+    const parts = { title: '', summary: '', decisions: [], actions: [], open: [] }
+    const md = renderMinutes({ ...rec, round: { people: ['Ana', 'Bruno|Lima'], spent: [65_000, 0] } }, parts, names)
+    expect(md).toContain('## Rodada')
+    expect(md).toContain('| Ana | 1:05 |')
+    expect(md).toContain('| Bruno/Lima | — |')
+    expect(md).toContain('| **Total** | **1:05** |')
+    expect(renderMinutes(rec, parts, names)).not.toContain('## Rodada')
+  })
+
   it('manda pra IA os diagramas finais e a conversa', () => {
     const u = buildMinutesUser(rec, names)
     expect(u).toContain('Arquitetura:\n```mermaid\nflowchart LR\n A-->B\n B-->C')

@@ -16,6 +16,7 @@ import {
 import { Lock } from 'lucide-react'
 import { createContext, memo, useContext, useEffect, useRef, useState } from 'react'
 import type { Card, ErAttr, GEdge, GraphKind, Shape } from '@shared/graph'
+import { norm } from '@shared/round'
 import { cx } from '../components/ui'
 import { ER_HEAD, ER_ROW, TEXT_MAX } from './layout'
 
@@ -23,8 +24,8 @@ import { ER_HEAD, ER_ROW, TEXT_MAX } from './layout'
  * (a copia da tela que vira PNG/PDF nao resolve variavel CSS dentro de SVG). */
 export function flowTheme(dark: boolean) {
   return dark
-    ? { bg: '#0e0e12', fill: '#1d1a2e', stroke: '#8b5cf6', accent: '#8b5cf6', text: '#ececf1', muted: '#a1a1aa', line: '#30303b', edge: '#7c7c8a', group: 'rgb(18 18 24 / 0.55)' }
-    : { bg: '#ffffff', fill: '#f5f3ff', stroke: '#7c3aed', accent: '#7c3aed', text: '#18181b', muted: '#71717a', line: '#d4d4d8', edge: '#71717a', group: 'rgb(250 250 250 / 0.7)' }
+    ? { bg: '#0e0e12', fill: '#1d1a2e', stroke: '#8b5cf6', accent: '#8b5cf6', text: '#ececf1', muted: '#a1a1aa', line: '#30303b', edge: '#7c7c8a', group: 'rgb(18 18 24 / 0.55)', turn: 'rgb(139 92 246 / 0.10)' }
+    : { bg: '#ffffff', fill: '#f5f3ff', stroke: '#7c3aed', accent: '#7c3aed', text: '#18181b', muted: '#71717a', line: '#d4d4d8', edge: '#71717a', group: 'rgb(250 250 250 / 0.7)', turn: 'rgb(124 58 237 / 0.06)' }
 }
 export type FlowTheme = ReturnType<typeof flowTheme>
 
@@ -35,6 +36,17 @@ export interface Actions {
   cancel(): void
 }
 export const FlowActions = createContext<Actions>({ editable: false, theme: flowTheme(false), commit: () => {}, cancel: () => {} })
+
+/** Rodada: nome de quem esta com a vez (o bloco dessa pessoa fica em destaque). */
+export const FlowHighlight = createContext('')
+
+/** O titulo do bloco e o nome da pessoa? (inteiro ou so o primeiro nome) */
+export function sameName(label: string, name: string): boolean {
+  if (!label || !name) return false
+  const a = norm(label)
+  const b = norm(name)
+  return a === b || a.split(' ')[0] === b.split(' ')[0]
+}
 
 export interface BoxData extends Record<string, unknown> {
   kind: GraphKind
@@ -249,15 +261,27 @@ export const EntityView = memo(function EntityView({ id, data, selected }: NodeP
 })
 
 export const GroupView = memo(function GroupView({ id, data, selected }: NodeProps<BoxNode>) {
+  const turn = sameName(data.label, useContext(FlowHighlight))
   return (
     <div
       className={cx(
-        'relative size-full rounded-xl border-[1.6px] border-dashed border-[var(--cs-line)] bg-[var(--cs-group)]',
+        'relative size-full rounded-xl border-[1.6px] transition-[border-color,box-shadow,background-color] duration-300',
+        turn
+          ? 'cs-turn border-solid border-[var(--cs-accent)] bg-[var(--cs-turn)]'
+          : 'border-dashed border-[var(--cs-line)] bg-[var(--cs-group)]',
         selected && 'cs-selected',
       )}
     >
-      <div className="absolute left-3 top-1.5 text-[12px] font-semibold uppercase tracking-wide text-[var(--cs-muted)]">
+      <div
+        className={cx(
+          'absolute left-3 top-1.5 flex items-center gap-1.5 text-[12px] font-semibold uppercase tracking-wide',
+          turn ? 'text-[var(--cs-accent)]' : 'text-[var(--cs-muted)]',
+        )}
+      >
         {data.editing ? <Editor id={id} kind="node" initial={data.label} /> : data.label}
+        {turn && !data.editing && (
+          <span className="rounded-full bg-[var(--cs-accent)] px-1.5 py-px text-[9px] tracking-normal text-white normal-case">falando</span>
+        )}
       </div>
       {data.locked && <LockBadge />}
       <Handles />

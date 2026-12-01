@@ -1,5 +1,6 @@
 /** Estado da sessao no processo principal. Avisa a interface a cada mudanca (agrupado). */
 import { EventEmitter } from 'node:events'
+import { cleanPeople } from '@shared/round'
 import { MAX_SPEAKER_NAME } from '@shared/speakers'
 import { AUTO, type AppState, type Check, type Suggestion, type DiagramEdit, type EngineInfo, type Line, type ShareInfo, type Tab } from '@shared/types'
 
@@ -45,6 +46,7 @@ export class Store extends EventEmitter<{ change: [AppState]; redraw: []; line: 
       locked: [],
       suggestions: [],
       speakers: {},
+      round: null,
     }
   }
 
@@ -72,6 +74,8 @@ export class Store extends EventEmitter<{ change: [AppState]; redraw: []; line: 
 
   addLine(line: Line): void {
     if (this.s.paused && line.who !== 'nota') return
+    const r = this.s.round
+    if (r && !r.done && line.who !== 'nota') line = { ...line, turn: r.people[r.current] }
     this.update({ lines: [...this.s.lines, line].slice(-MAX_LINES) })
     if (line.who !== 'nota') this.emit('line') // nota ja pede redesenho na hora
   }
@@ -110,6 +114,34 @@ export class Store extends EventEmitter<{ change: [AppState]; redraw: []; line: 
     if (clean) speakers[n] = clean
     else delete speakers[n]
     this.update({ speakers })
+  }
+
+  startRound(names: string[], now = Date.now()): boolean {
+    const people = cleanPeople(names)
+    if (!people.length) return false
+    this.update({ round: { people, current: 0, done: false, startedAt: now, turnStartedAt: now, spent: people.map(() => 0) } })
+    this.emit('redraw')
+    return true
+  }
+
+  /** Passa a vez pra pessoa `index` (passar do fim = rodada concluida). */
+  setTurn(index: number, now = Date.now()): void {
+    const r = this.s.round
+    if (!r || !Number.isInteger(index) || index < 0) return
+    if (index === r.current && !r.done) return
+    const spent = [...r.spent]
+    if (!r.done) spent[r.current] += Math.max(0, now - r.turnStartedAt)
+    const done = index >= r.people.length
+    this.update({ round: { ...r, spent, done, current: done ? r.current : index, turnStartedAt: now } })
+  }
+
+  nextTurn(now = Date.now()): void {
+    const r = this.s.round
+    if (r && !r.done) this.setTurn(r.current + 1, now)
+  }
+
+  endRound(): void {
+    if (this.s.round) this.update({ round: null })
   }
 
   clearSuggestions(): void {
@@ -245,6 +277,7 @@ export class Store extends EventEmitter<{ change: [AppState]; redraw: []; line: 
       lines: [],
       checks: [],
       speakers: {},
+      round: null,
       mermaid: '',
       version: this.s.version + 1,
       renderError: null,

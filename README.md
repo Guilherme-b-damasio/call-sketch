@@ -67,6 +67,14 @@ Cada pessoa roda no próprio PC com **a própria IA**: o login da assinatura no 
 
 - As falas aparecem como **Pessoa 1, Pessoa 2…**, cada uma com uma cor. Clique no nome pra trocar por "Ana" ou "Bruno", e a IA e a ata passam a usar o nome. A separação das vozes é feita por um modelo pequeno que roda na CPU.
 
+**Rodada pra daily**
+
+- Clique em **Rodada**, monte a ordem (os nomes da call já vêm na lista) e cada pessoa fala na sua vez. O que ela diz vai só pro **bloco dela**, que fica em destaque, e a vista acompanha. Passe a vez pelo botão, por **Ctrl+Shift+N** ou falando "próximo" / "passo pra Ana". O app conta o tempo de cada um, quem vê pelo link sabe de quem é a vez, e a ata traz a tabela de tempos.
+
+<div align="center">
+<img src="docs/img/rodada.png" alt="Rodada em andamento com o bloco do Bruno em destaque e o tempo de cada pessoa" style="width: 100%"/>
+</div>
+
 **Histórico com replay e ata pronta**
 
 - Cada call fica guardada no seu PC. Dá pra rever o desenho crescendo, versão por versão, com a conversa daquele momento, e gerar uma **ata em Markdown** com resumo, decisões, próximos passos e os diagramas finais.

@@ -2,6 +2,7 @@ import { motion } from 'motion/react'
 import { memo } from 'react'
 import { AUTO, type ModeInfo } from '@shared/types'
 import { api } from '../hooks'
+import { RoundButton } from './Round'
 import { NewTabButton } from './Tabs'
 import { cx, ModeIcon } from './ui'
 
@@ -10,9 +11,11 @@ interface Props {
   mode: string
   activeMode: string
   single?: boolean // so uma aba: o "+ Diagrama" fica aqui
+  rounding?: boolean // rodada em andamento: o botao some (a barra da rodada assume)
+  speakers?: Record<string, string>
 }
 
-export const ModeBar = memo(function ModeBar({ modes, mode, activeMode, single = true }: Props) {
+export const ModeBar = memo(function ModeBar({ modes, mode, activeMode, single = true, rounding = false, speakers = {} }: Props) {
   const all = [{ id: AUTO, name: 'Automático', description: 'A IA escolhe pelo assunto da conversa' }, ...modes]
   return (
     <nav
@@ -54,12 +57,9 @@ export const ModeBar = memo(function ModeBar({ modes, mode, activeMode, single =
           </button>
         )
       })}
-      {single && (
-        <>
-          <span className="ml-auto" />
-          <NewTabButton modes={modes} />
-        </>
-      )}
+      <span className="ml-auto" />
+      {!rounding && <RoundButton speakers={speakers} />}
+      {single && <NewTabButton modes={modes} />}
     </nav>
   )
 })

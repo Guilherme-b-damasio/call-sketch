@@ -31,6 +31,10 @@ const api: Api = {
   stopShare: () => ipcRenderer.invoke('share:stop'),
   resolveSuggestion: (id, accept) => ipcRenderer.invoke('suggestion:resolve', id, accept),
   renameSpeaker: (n, name) => ipcRenderer.invoke('speaker:rename', n, name),
+  startRound: (people, daily) => ipcRenderer.invoke('round:start', people, daily),
+  setTurn: (index) => ipcRenderer.invoke('round:turn', index),
+  nextTurn: () => ipcRenderer.invoke('round:next'),
+  endRound: () => ipcRenderer.invoke('round:end'),
   joinSession: (link) => ipcRenderer.invoke('session:join', link),
   onState: (cb) => {
     const listener = (_: IpcRendererEvent, s: AppState) => cb(s)

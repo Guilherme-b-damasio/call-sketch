@@ -38,11 +38,19 @@ export function viewOf(s: AppState, modeName: (id: string) => string): ShareView
     activity: s.activity === 'drawing' ? 'drawing' : 'idle',
     paused: s.paused,
     layout: s.layout,
+    turn: s.round ? { people: s.round.people, current: s.round.current, done: s.round.done } : undefined,
   }
 }
 
 function sameView(a: ShareView | null, b: ShareView): boolean {
-  return !!a && a.version === b.version && a.activity === b.activity && a.paused === b.paused && a.activeMode === b.activeMode
+  return (
+    !!a &&
+    a.version === b.version &&
+    a.activity === b.activity &&
+    a.paused === b.paused &&
+    a.activeMode === b.activeMode &&
+    JSON.stringify(a.turn) === JSON.stringify(b.turn)
+  )
 }
 
 export class ShareSession {

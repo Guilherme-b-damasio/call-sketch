@@ -39,7 +39,7 @@ import { cx, IconButton } from '../components/ui'
 import { type ExportKind, runExport } from '../export'
 import { PALETTE } from '../mermaid'
 import { type Box, computeLayout, groupBoxes } from './layout'
-import { type Actions, type BoxNode, BoxView, EntityView, FlowActions, flowTheme, GroupView, type LinkEdge, LinkView } from './nodes'
+import { type Actions, type BoxNode, BoxView, EntityView, FlowActions, FlowHighlight, flowTheme, GroupView, type LinkEdge, LinkView, sameName } from './nodes'
 
 export interface FlowCanvasProps {
   graph: Graph
@@ -51,6 +51,7 @@ export interface FlowCanvasProps {
   compact: boolean
   dark: boolean
   fileName: string
+  highlight?: string // rodada: bloco de quem esta com a vez
 }
 
 const nodeTypes = { box: BoxView, entity: EntityView, group: GroupView }
@@ -204,6 +205,19 @@ function Inner(p: FlowCanvasProps) {
     },
     [rf],
   )
+
+  // rodada: quando a vez passa, leva a vista pro bloco de quem vai falar
+  const lastTurn = useRef('')
+  useEffect(() => {
+    const who = p.highlight ?? ''
+    if (who === lastTurn.current) return
+    const group = doc.graph.nodes.find((n) => groups.has(n.id) && sameName(n.label, who))
+    if (!group) return // ainda nao tem bloco: tenta de novo quando a IA desenhar
+    lastTurn.current = who
+    if (!who) return
+    userMoved.current = true // a vista agora segue a vez, nao o desenho inteiro
+    requestAnimationFrame(() => void rf.fitView({ nodes: [{ id: group.id }], padding: FIT_PAD, maxZoom: 1.3, duration: 450 }))
+  }, [p.highlight, doc.graph, groups, rf])
 
   // enquadra so depois que todas as caixas da tela foram medidas (senao corta as novas)
   const measured = useNodesStore(countMeasured)
@@ -409,6 +423,7 @@ function Inner(p: FlowCanvasProps) {
 
   return (
     <FlowActions.Provider value={actions}>
+     <FlowHighlight.Provider value={p.highlight ?? ''}>
       <div ref={box} className={cx('cs-flow absolute inset-0', p.editable && 'editable')} style={themeVars(p.dark)} onDoubleClick={onDoubleClick}>
         <ReactFlow<BoxNode, LinkEdge>
           nodes={nodes}
@@ -497,6 +512,7 @@ function Inner(p: FlowCanvasProps) {
           </p>
         )}
       </div>
+     </FlowHighlight.Provider>
     </FlowActions.Provider>
   )
 }

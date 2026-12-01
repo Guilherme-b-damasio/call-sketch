@@ -1,4 +1,5 @@
 /** Prompts e leitura das respostas do Claude (funcoes puras). */
+import type { Round } from '@shared/round'
 import { type SpeakerNames, speakerName } from '@shared/speakers'
 import { AUTO, type CheckKind, type Line } from '@shared/types'
 import type { Mode } from './modes'
@@ -46,7 +47,25 @@ export function buildSystem(modes: Map<string, Mode>, mode: string): string {
 }
 
 export function formatTranscript(lines: Line[], names: SpeakerNames = {}): string {
-  return lines.map((l) => `[${l.t}] ${l.who === 'call' && l.speaker ? speakerName(l.speaker, names) : l.who}: ${l.text}`).join('\n')
+  return lines
+    .map((l) => {
+      const who = l.who === 'call' && l.speaker ? speakerName(l.speaker, names) : l.who
+      return `[${l.t}] ${who}${l.turn ? ` (vez de ${l.turn})` : ''}: ${l.text}`
+    })
+    .join('\n')
+}
+
+/** Regras da rodada pra IA: um bloco por pessoa e so o de quem esta com a vez muda. */
+export function roundRules(round: Pick<Round, 'people' | 'current' | 'done'>): string {
+  const list = round.people.join(', ')
+  if (round.done)
+    return `RODADA concluida (pessoas: ${list}). Mantenha um subgraph por pessoa com esses nomes exatos; so ajuste o que for corrigido.`
+  const who = round.people[round.current]
+  return (
+    `RODADA em andamento. Pessoas, na ordem: ${list}. Use um subgraph por pessoa com esses nomes exatos, nessa ordem. ` +
+    `AGORA E A VEZ DE ${who}: as falas marcadas "(vez de ${who})" sao sobre ${who}; atualize so o subgraph de ${who} ` +
+    `(crie se ainda nao existir) e nao mude os subgraphs das outras pessoas. Pessoas que ainda nao falaram podem ficar com o bloco vazio ou sem bloco.`
+  )
 }
 
 export function buildUser(opts: {
@@ -57,6 +76,7 @@ export function buildUser(opts: {
   modeChanged: boolean
   locked?: string[]
   speakers?: SpeakerNames
+  round?: Round | null
 }): string {
   const parts = [
     `Modo atual: ${opts.activeMode || '(nenhum ainda)'}`,
@@ -65,6 +85,7 @@ export function buildUser(opts: {
   ]
   if (opts.locked?.length)
     parts.push(`Nos TRAVADOS pelo usuario (nao mude o texto, nao remova e nao troque as ligacoes deles): ${opts.locked.join(', ')}`)
+  if (opts.round) parts.push(roundRules(opts.round))
   if (opts.modeChanged) parts.push('O MODO MUDOU: redesenhe o conteudo no formato do novo modo.')
   if (opts.renderError) parts.push(`O diagrama atual DEU ERRO ao renderizar, corrija a sintaxe: ${opts.renderError}`)
   return parts.join('\n\n')
