@@ -1,5 +1,5 @@
 /** Liga servidor + tunel, publica cada desenho novo e entende os links de entrada. */
-import type { AppState, ShareView } from '@shared/types'
+import type { AppState, Cursor, ShareView } from '@shared/types'
 import type { Store } from '../store'
 import { lanAddress, SessionServer } from './server'
 import { ensureCloudflared, openTunnel, type Tunnel, waitResolvable } from './tunnel'
@@ -61,7 +61,7 @@ export class ShareSession {
 
   constructor(
     private readonly store: Store,
-    private readonly opts: { webDir: string; binDir: string; modeName: (id: string) => string; suggestions?: () => boolean },
+    private readonly opts: { webDir: string; binDir: string; modeName: (id: string) => string; suggestions?: () => boolean; onCursors?: (c: Cursor[]) => void },
   ) {
     store.on('change', (s) => this.push(s))
   }
@@ -83,6 +83,7 @@ export class ShareSession {
       server.on('suggestion', (s) => {
         if (!this.store.addSuggestion(s)) server.resolve(s.id, 'recusada') // fila cheia ou repetida
       })
+      server.on('cursors', (c) => this.opts.onCursors?.(c))
       server.setAccepting(this.opts.suggestions?.() ?? true)
       this.push(this.store.state)
       const lan = lanAddress()
@@ -119,6 +120,7 @@ export class ShareSession {
     this.server = null
     await server?.stop()
     this.store.clearSuggestions()
+    this.opts.onCursors?.([])
     if (reset) this.store.setShare({ state: 'off', msg: undefined, publicUrl: undefined, lanUrl: undefined, viewers: 0 })
   }
 

@@ -13,11 +13,12 @@ import { Splash, shouldShowSplash } from './components/Splash'
 import { TabStrip } from './components/Tabs'
 import { TitleBar } from './components/TitleBar'
 import { Toasts } from './components/Toasts'
-import { api, useAppState, useModes } from './hooks'
+import { api, useAppState, useCursors, useModes } from './hooks'
 
 export function App() {
   const state = useAppState()
   const modes = useModes()
+  const cursors = useCursors()
   const [settings, setSettings] = useState(false)
   const openSettings = useCallback(() => setSettings(true), [])
   const closeSettings = useCallback(() => setSettings(false), [])
@@ -51,7 +52,7 @@ export function App() {
           <main className="flex min-h-0 flex-1">
             <section className="relative min-w-0 flex-1">
               <ErrorBoundary>
-                <Canvas state={state} modeName={modes.find((m) => m.id === state.activeMode)?.name} onSettings={openSettings} />
+                <Canvas state={state} modeName={modes.find((m) => m.id === state.activeMode)?.name} onSettings={openSettings} cursors={cursors} />
               </ErrorBoundary>
               <AnimatePresence>{state.round && <RoundBar key="round" round={state.round} />}</AnimatePresence>
               <Toasts error={state.error} speaking={state.speaking} />

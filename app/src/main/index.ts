@@ -49,6 +49,9 @@ const share = new ShareSession(store, {
   binDir: join(app.getPath('userData'), 'bin'),
   modeName: (id) => modes.get(id)?.name ?? id,
   suggestions: () => settings.suggestions,
+  onCursors: (c) => {
+    if (mainWin && !mainWin.isDestroyed()) mainWin.webContents.send('cursors', c)
+  },
 })
 
 function getLLM(): LLM {
@@ -143,7 +146,10 @@ function createMainWindow(): void {
     title: 'Call Sketch',
     icon: appIcon,
     titleBarStyle: 'hidden',
-    titleBarOverlay: { color: '#00000000', symbolColor: '#a1a1aa', height: 48 },
+    // Windows/Linux: os botoes de janela ficam na direita, dentro da barra. No macOS ficam a esquerda, centrados na barra de 48px.
+    ...(process.platform === 'darwin'
+      ? { trafficLightPosition: { x: 16, y: 16 } }
+      : { titleBarOverlay: { color: '#00000000', symbolColor: '#a1a1aa', height: 48 } }),
     webPreferences: { preload: join(__dirname, '../preload/index.js'), sandbox: true },
   })
   mainWin.once('ready-to-show', () => mainWin?.show())

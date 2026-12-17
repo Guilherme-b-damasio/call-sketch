@@ -1,5 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
-import type { AppState, ModeInfo } from '@shared/types'
+import type { AppState, Cursor, ModeInfo } from '@shared/types'
 
 export const api = window.api
 
@@ -16,6 +16,13 @@ export function useAppState(): AppState | null {
     }
   }, [])
   return state
+}
+
+/** Cursores de quem assiste a sessao que este app compartilha. */
+export function useCursors(): Cursor[] {
+  const [cursors, setCursors] = useState<Cursor[]>([])
+  useEffect(() => api.onCursors(setCursors), [])
+  return cursors
 }
 
 export function useModes(): ModeInfo[] {
