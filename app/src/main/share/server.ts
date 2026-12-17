@@ -17,7 +17,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo } from 'node:net'
 import { networkInterfaces } from 'node:os'
 import { extname, join, normalize, sep } from 'node:path'
-import type { ShareView, SuggestionStatus } from '@shared/types'
+import type { Cursor, ShareView, SuggestionStatus } from '@shared/types'
 
 const TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -56,6 +56,16 @@ const BODY_MAX = 4096 // bytes
 const PER_VIEWER = { gapMs: 5_000, perMin: 4 }
 const ALL_PER_MIN = 20 // de todo mundo junto (o id de quem assiste e inventado pela pagina)
 const KEEP_SUGGESTIONS = 300
+const CURSOR_TTL = 4_000 // sem mexer o mouse ha esse tempo = some
+const MAX_CURSORS = 50
+const CURSOR_GAP_MS = 40 // por pessoa; quem manda mais rapido que isso e ignorado
+const COORD_MAX = 1e6
+
+/** JSON valido mas que nao e um objeto (null, numero, lista) vira erro de formato. */
+function asObject(v: unknown): Record<string, unknown> {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) throw new Error('formato')
+  return v as Record<string, unknown>
+}
 
 /** Tira caractere de controle e espaco sobrando. */
 function clean(s: unknown, max: number): string {
@@ -94,7 +104,7 @@ export interface SessionServerOptions {
   goneMs?: number // sem consultar ha esse tempo = saiu
 }
 
-export class SessionServer extends EventEmitter<{ viewers: [number]; suggestion: [IncomingSuggestion] }> {
+export class SessionServer extends EventEmitter<{ viewers: [number]; suggestion: [IncomingSuggestion]; cursors: [Cursor[]] }> {
   readonly token = newToken()
   private server: Server | null = null
   private view: ShareView | null = null
@@ -108,6 +118,10 @@ export class SessionServer extends EventEmitter<{ viewers: [number]; suggestion:
   private sugs = new Map<string, { viewer: string } & MySuggestion>()
   private sent = new Map<string, number[]>() // quem assiste -> quando mandou
   private sentAll: number[] = []
+  private cursors = new Map<string, Cursor & { at: number }>()
+  private cursorTimer: NodeJS.Timeout | null = null
+  private cursorSeq = new Map<string, number>() // ultimo envio aceito por pessoa (descarta o que chegou atrasado)
+  private lastCursorJson = '[]'
   private readonly holdMs: number
   private readonly goneMs: number
 
@@ -164,6 +178,7 @@ export class SessionServer extends EventEmitter<{ viewers: [number]; suggestion:
 
   async stop(): Promise<void> {
     if (this.sweep) clearInterval(this.sweep)
+    if (this.cursorTimer) clearTimeout(this.cursorTimer)
     this.ended = true
     this.flush() // avisa quem esta esperando que acabou
     const server = this.server
@@ -212,6 +227,7 @@ export class SessionServer extends EventEmitter<{ viewers: [number]; suggestion:
     if (!path.startsWith(this.prefix)) return notFound(res)
     const rest = path.slice(this.prefix.length)
     if (req.method === 'POST' && rest === 'suggest') return this.suggest(req, res)
+    if (req.method === 'POST' && rest === 'cursor') return this.cursor(req, res)
     if (req.method !== 'GET') return notFound(res)
 
     if (rest === 'state') return this.poll(req, res, url.searchParams)
@@ -254,7 +270,7 @@ export class SessionServer extends EventEmitter<{ viewers: [number]; suggestion:
     }
     let body: Record<string, unknown>
     try {
-      body = JSON.parse(raw) as Record<string, unknown>
+      body = asObject(JSON.parse(raw))
     } catch {
       return sendJson(res, { error: 'formato' }, 400)
     }
@@ -279,6 +295,56 @@ export class SessionServer extends EventEmitter<{ viewers: [number]; suggestion:
     if (this.sugs.size > KEEP_SUGGESTIONS) this.sugs.delete(this.sugs.keys().next().value!)
     this.emit('suggestion', { id, name, text })
     sendJson(res, { ok: true, id, mine: this.reply(viewer).mine })
+  }
+
+  /** Onde esta o mouse de quem assiste (ou `gone`: saiu do desenho). Avisa quem compartilha no maximo ~15x por segundo. */
+  private async cursor(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    if (!/^application\/json\b/i.test(req.headers['content-type'] ?? '')) return sendJson(res, { error: 'formato' }, 415)
+    let body: Record<string, unknown>
+    try {
+      body = asObject(JSON.parse(await readBody(req, BODY_MAX)))
+    } catch {
+      return sendJson(res, { error: 'formato' }, 400)
+    }
+    const id = clean(body.id, 40)
+    if (!id || this.ended) return sendJson(res, { error: 'vazia' }, 400)
+    if (!this.seen.has(id)) return sendJson(res, { error: 'desconhecido' }, 403) // so quem esta assistindo (consultou o estado)
+    const n = Number(body.n)
+    if (Number.isFinite(n)) {
+      if (n <= (this.cursorSeq.get(id) ?? -1)) return sendJson(res, { ok: true }) // chegou atrasado: ja veio um mais novo
+      if (this.cursorSeq.size > 500) this.cursorSeq.clear()
+      this.cursorSeq.set(id, n)
+    }
+    const prev = this.cursors.get(id)
+    if (prev && Date.now() - prev.at < CURSOR_GAP_MS && body.gone !== true) return sendJson(res, { error: 'devagar' }, 429)
+    if (body.gone === true) {
+      this.cursors.delete(id)
+    } else {
+      const x = Number(body.x)
+      const y = Number(body.y)
+      if (!Number.isFinite(x) || !Number.isFinite(y) || Math.abs(x) > COORD_MAX || Math.abs(y) > COORD_MAX)
+        return sendJson(res, { error: 'formato' }, 400)
+      if (!this.cursors.has(id) && this.cursors.size >= MAX_CURSORS) return sendJson(res, { error: 'lotado' }, 429)
+      this.cursors.set(id, { id, name: clean(body.name, NAME_MAX) || 'Visitante', x, y, at: Date.now() })
+    }
+    this.scheduleCursors()
+    sendJson(res, { ok: true })
+  }
+
+  private scheduleCursors(): void {
+    if (this.cursorTimer) return
+    this.cursorTimer = setTimeout(() => {
+      this.cursorTimer = null
+      const now = Date.now()
+      for (const [id, c] of this.cursors) if (now - c.at > CURSOR_TTL) this.cursors.delete(id)
+      const list = [...this.cursors.values()].map(({ at: _at, ...c }) => c)
+      const json = JSON.stringify(list)
+      if (json !== this.lastCursorJson) {
+        this.lastCursorJson = json
+        this.emit('cursors', list)
+      }
+      if (this.cursors.size) this.scheduleCursors() // segue conferindo quem parou de mexer
+    }, 70)
   }
 
   /** Serve `rel` de dentro de `base`, e de nenhum outro lugar (nada de ../). */

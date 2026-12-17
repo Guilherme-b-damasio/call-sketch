@@ -3,7 +3,7 @@ import { request } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import type { ShareView } from '@shared/types'
+import type { Cursor, ShareView } from '@shared/types'
 import { Store } from '../store'
 import { SessionServer, type StateReply } from './server'
 import { parseJoinLink, viewOf } from './session'
@@ -98,6 +98,45 @@ describe('sugestoes de quem assiste', () => {
     expect(store.state.suggestions).toEqual([])
     expect(store.state.lines.at(-1)).toMatchObject({ who: 'nota', text: 'Sugestão de Ana: Faltou o Redis' })
     expect(store.resolveSuggestion('s1', true)).toBeNull()
+  })
+})
+
+describe('cursores de quem assiste', () => {
+  let server: SessionServer | null = null
+  afterEach(async () => {
+    await server?.stop()
+    server = null
+  })
+
+  it('chegam pra quem compartilha, somem quando saem e rejeitam lixo', async () => {
+    server = new SessionServer(webDir())
+    const port = await server.start('127.0.0.1')
+    const p = server.prefix
+    let last: Cursor[] = []
+    server.on('cursors', (c) => (last = c))
+    const send = (o: unknown, type?: string) => post(port, `${p}cursor`, JSON.stringify(o), type)
+    const settle = () => new Promise((r) => setTimeout(r, 200))
+
+    expect((await send({ id: 'v1', x: 1, y: 2 }, 'text/plain')).status).toBe(415)
+    expect((await post(port, `${p}cursor`, 'null')).status).toBe(400) // json valido que nao e objeto
+    expect((await post(port, `${p}cursor`, '7')).status).toBe(400)
+    expect((await post(port, `${p}suggest`, 'null')).status).toBe(400)
+    expect((await send({ id: 'intruso', x: 1, y: 2 })).status).toBe(403) // nunca consultou o estado
+    await poll(port, p, -1, 'v1') // agora v1 esta assistindo
+    expect((await send({ id: 'v1', x: 'a', y: 2 })).status).toBe(400)
+    expect((await send({ id: 'v1', x: 1e12, y: 2 })).status).toBe(400)
+    expect((await send({ x: 1, y: 2 })).status).toBe(400)
+    expect((await post(port, '/s/chute/cursor', '{}')).status).toBe(404)
+
+    expect((await send({ id: 'v1', name: 'Ana', x: 10, y: 20, n: 1 })).status).toBe(200)
+    await settle()
+    expect(last).toEqual([{ id: 'v1', name: 'Ana', x: 10, y: 20 }])
+
+    // um envio atrasado (n menor) nao desfaz o "saiu"
+    expect((await send({ id: 'v1', gone: true, n: 3 })).status).toBe(200)
+    expect((await send({ id: 'v1', name: 'Ana', x: 99, y: 99, n: 2 })).status).toBe(200)
+    await settle()
+    expect(last).toEqual([])
   })
 })
 

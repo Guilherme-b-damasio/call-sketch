@@ -17,6 +17,7 @@ import {
   useReactFlow,
   useNodesStore,
   useViewport,
+  ViewportPortal,
 } from '@xyflow/react'
 import { Check as CheckIcon, Copy, LockKeyhole, Maximize, Plus, Undo2, Wand2, ZoomIn, ZoomOut } from 'lucide-react'
 import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -33,9 +34,10 @@ import {
   toggleLock,
   toMermaid,
 } from '@shared/graph'
-import type { Layout } from '@shared/types'
+import type { Cursor, Layout } from '@shared/types'
 import { ExportMenu } from '../components/ExportMenu'
 import { cx, IconButton } from '../components/ui'
+import { Cursors } from '../components/Cursors'
 import { type ExportKind, runExport } from '../export'
 import { PALETTE } from '../mermaid'
 import { type Box, computeLayout, groupBoxes } from './layout'
@@ -52,6 +54,8 @@ export interface FlowCanvasProps {
   dark: boolean
   fileName: string
   highlight?: string // rodada: bloco de quem esta com a vez
+  cursors?: Cursor[]
+  onCursor?: (p: { x: number; y: number } | null) => void
 }
 
 const nodeTypes = { box: BoxView, entity: EntityView, group: GroupView }
@@ -424,7 +428,11 @@ function Inner(p: FlowCanvasProps) {
   return (
     <FlowActions.Provider value={actions}>
      <FlowHighlight.Provider value={p.highlight ?? ''}>
-      <div ref={box} className={cx('cs-flow absolute inset-0', p.editable && 'editable')} style={themeVars(p.dark)} onDoubleClick={onDoubleClick}>
+      <div ref={box} className={cx('cs-flow absolute inset-0', p.editable && 'editable')} style={themeVars(p.dark)}
+        onDoubleClick={onDoubleClick}
+        onPointerMove={(e) => p.onCursor?.(rf.screenToFlowPosition({ x: e.clientX, y: e.clientY }))}
+        onPointerLeave={() => p.onCursor?.(null)}
+      >
         <ReactFlow<BoxNode, LinkEdge>
           nodes={nodes}
           edges={edges}
@@ -452,6 +460,11 @@ function Inner(p: FlowCanvasProps) {
           attributionPosition="top-right"
         >
           {!p.compact && <Background variant={BackgroundVariant.Dots} gap={22} size={1.3} color="rgb(127 127 140 / 0.35)" />}
+          {p.cursors && p.cursors.length > 0 && (
+            <ViewportPortal>
+              <Cursors cursors={p.cursors} zoom={zoom} />
+            </ViewportPortal>
+          )}
         </ReactFlow>
 
         {!p.compact && (

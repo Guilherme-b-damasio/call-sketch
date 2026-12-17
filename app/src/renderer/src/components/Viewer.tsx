@@ -1,12 +1,12 @@
 /** Pagina de quem assiste uma sessao: no navegador ou numa janela do app. So recebe o desenho. */
 import { AppWindow, Maximize2, PencilLine, PictureInPicture2, Radio, Users, WifiOff } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { AUTO, type AppState, type ShareView } from '@shared/types'
 import { Canvas, type EmptyText } from './Canvas'
 import { LogoMark } from './Logo'
-import { type MySuggestion, SuggestBox } from './SuggestBox'
+import { type MySuggestion, savedName as savedViewerName, SuggestBox } from './SuggestBox'
 import { cx, ModeIcon, SoundBars } from './ui'
 
 type Link = 'connecting' | 'live' | 'lost' | 'ended'
@@ -159,12 +159,56 @@ function emptyText(link: Link, view: ShareView | null): EmptyText {
   return { title: 'Aguardando o primeiro desenho', detail: 'O diagrama aparece aqui conforme a conversa anda.', waiting: true }
 }
 
+/** Manda a posicao do meu mouse (no desenho) pra quem compartilha, ate ~12x por segundo. */
+function useCursorSender(live: boolean): (p: { x: number; y: number } | null) => void {
+  const last = useRef(0)
+  const pending = useRef<NodeJS.Timeout | null>(null)
+  const latest = useRef<{ x: number; y: number } | null>(null)
+  const count = useRef(0)
+  const beat = useRef<NodeJS.Timeout | null>(null)
+  const send = useCallback((body: object) => {
+    void fetch('cursor', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: viewerId, name: savedViewerName() || 'Visitante', n: ++count.current, ...body }),
+    }).catch(() => {}) // cursor perdido nao faz falta
+  }, [])
+  // parado em cima do desenho: repete a ultima posicao pra o cursor nao sumir do outro lado
+  useEffect(() => {
+    beat.current = setInterval(() => latest.current && send(latest.current), 2000)
+    return () => {
+      if (beat.current) clearInterval(beat.current)
+      if (pending.current) clearTimeout(pending.current)
+    }
+  }, [send])
+  return useCallback(
+    (p) => {
+      if (!live) return
+      latest.current = p
+      if (!p) {
+        if (pending.current) clearTimeout(pending.current)
+        pending.current = null
+        return send({ gone: true })
+      }
+      if (pending.current) return
+      const wait = Math.max(0, 80 - (Date.now() - last.current))
+      pending.current = setTimeout(() => {
+        pending.current = null
+        last.current = Date.now()
+        if (latest.current) send(latest.current)
+      }, wait)
+    },
+    [live, send],
+  )
+}
+
 export function Viewer() {
   const { view, link, suggest, mine, setMine } = useSession()
   const state = useMemo(() => toState(view), [view])
   const empty = emptyText(link, view)
   const float = useFloat()
-  const canvas = <Canvas state={state} modeName={view?.modeName} empty={empty} onRenderError={noop} />
+  const onCursor = useCursorSender(link === 'live')
+  const canvas = <Canvas state={state} modeName={view?.modeName} empty={empty} onRenderError={noop} onCursor={onCursor} />
 
   useEffect(() => {
     document.title = view?.modeName ? `${view.modeName} · Call Sketch` : 'Call Sketch · ao vivo'

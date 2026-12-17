@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
-import type { Api, AppState, Settings } from '@shared/types'
+import type { Api, AppState, Cursor, Settings } from '@shared/types'
 
 const api: Api = {
   getState: () => ipcRenderer.invoke('state:get'),
@@ -40,6 +40,11 @@ const api: Api = {
     const listener = (_: IpcRendererEvent, s: AppState) => cb(s)
     ipcRenderer.on('state', listener)
     return () => ipcRenderer.removeListener('state', listener)
+  },
+  onCursors: (cb) => {
+    const listener = (_: IpcRendererEvent, c: Cursor[]) => cb(c)
+    ipcRenderer.on('cursors', listener)
+    return () => ipcRenderer.removeListener('cursors', listener)
   },
   isOverlay: process.argv.includes('--overlay'),
 }

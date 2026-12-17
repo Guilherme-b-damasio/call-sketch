@@ -324,5 +324,15 @@ export interface Api {
   /** Abre a sessao de outra pessoa numa janela (aceita o link https ou callsketch://). */
   joinSession(link: string): Promise<void>
   onState(cb: (s: AppState) => void): () => void
+  /** Cursores de quem assiste a sessao (posicao no desenho, nao na tela). */
+  onCursors(cb: (c: Cursor[]) => void): () => void
   isOverlay: boolean
+}
+
+/** Cursor de quem assiste, em coordenadas do desenho (iguais pra todo mundo, qualquer zoom). */
+export interface Cursor {
+  id: string
+  name: string
+  x: number
+  y: number
 }

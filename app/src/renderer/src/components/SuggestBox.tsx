@@ -17,7 +17,7 @@ export interface MySuggestion {
 const MAX = 500
 const NAME_KEY = 'cs-suggest-name'
 
-function savedName(): string {
+export function savedName(): string {
   try {
     return localStorage.getItem(NAME_KEY) ?? ''
   } catch {

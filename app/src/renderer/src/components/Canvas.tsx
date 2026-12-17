@@ -2,11 +2,12 @@ import { Check as CheckIcon, Copy, Maximize, Mic, Settings, ZoomIn, ZoomOut } fr
 import { AnimatePresence, motion } from 'motion/react'
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { Graph } from '@shared/graph'
-import type { AppState } from '@shared/types'
+import type { AppState, Cursor } from '@shared/types'
 import { type ExportKind, runExport } from '../export'
 import { parseGraph } from '../flow/parse'
 import { useDark } from '../hooks'
 import { preload, renderDiagram } from '../mermaid'
+import { Cursors } from './Cursors'
 import { ExportMenu } from './ExportMenu'
 import { cx, IconButton, ModeIcon, SoundBars } from './ui'
 
@@ -38,6 +39,10 @@ interface CanvasProps {
   onRenderError?: (error: string) => void
   /** So olhar (replay do historico): sem arrastar nem editar. */
   readOnly?: boolean
+  /** Cursores de quem assiste (posicao no desenho). */
+  cursors?: Cursor[]
+  /** Meu mouse, em coordenadas do desenho (`null` = saiu da area). */
+  onCursor?: (p: { x: number; y: number } | null) => void
 }
 
 const reportToApp = (error: string) => void window.api?.renderError(error)
@@ -46,7 +51,7 @@ const reportToApp = (error: string) => void window.api?.renderError(error)
  * Area do diagrama. Fluxograma, mapa mental e diagrama de dados abrem no editor visual (caixas que
  * da pra arrastar e editar); os outros tipos sao desenhados pelo mermaid, com zoom e arrastar.
  */
-export function Canvas({ state, modeName, onSettings, compact = false, empty, onRenderError = reportToApp, readOnly = false }: CanvasProps) {
+export function Canvas({ state, modeName, onSettings, compact = false, empty, onRenderError = reportToApp, readOnly = false, cursors, onCursor }: CanvasProps) {
   const dark = useDark()
   const [parsed, setParsed] = useState<{ code: string; graph: Graph | null } | null>(null)
   const [svgShown, setSvgShown] = useState(false)
@@ -86,6 +91,8 @@ export function Canvas({ state, modeName, onSettings, compact = false, empty, on
             dark={dark}
             fileName={fileName}
             highlight={state.round && !state.round.done ? state.round.people[state.round.current] : undefined}
+            cursors={cursors}
+            onCursor={onCursor}
           />
         </Suspense>
       ) : (
@@ -97,6 +104,8 @@ export function Canvas({ state, modeName, onSettings, compact = false, empty, on
           fileName={fileName}
           onShown={setSvgShown}
           onRenderError={onRenderError}
+          cursors={cursors}
+          onCursor={onCursor}
         />
       )}
 
@@ -134,6 +143,8 @@ function SvgStage({
   fileName,
   onShown,
   onRenderError,
+  cursors,
+  onCursor,
 }: {
   code: string
   version: number
@@ -142,6 +153,8 @@ function SvgStage({
   fileName: string
   onShown: (shown: boolean) => void
   onRenderError: (error: string) => void
+  cursors?: Cursor[]
+  onCursor?: (p: { x: number; y: number } | null) => void
 }) {
   const boxRef = useRef<HTMLDivElement>(null)
   const stageRef = useRef<HTMLDivElement>(null)
@@ -263,6 +276,13 @@ function SvgStage({
       onWheel={onWheel}
       onPointerDown={onPointerDown}
       onDoubleClick={fit}
+      onPointerMove={(e) => {
+        if (!onCursor || !layer) return
+        const r = boxRef.current!.getBoundingClientRect()
+        const v = view.current
+        onCursor({ x: (e.clientX - r.left - v.x) / v.k, y: (e.clientY - r.top - v.y) / v.k })
+      }}
+      onPointerLeave={() => onCursor?.(null)}
       className={cx('absolute inset-0 overflow-hidden', layer && 'cursor-grab')}
     >
       <div ref={stageRef} className="absolute left-0 top-0 origin-top-left will-change-transform">
@@ -279,6 +299,7 @@ function SvgStage({
             />
           )}
         </AnimatePresence>
+        {cursors && cursors.length > 0 && <Cursors cursors={cursors} zoom={zoom / 100 || 1} />}
       </div>
 
       {layer && !compact && (
