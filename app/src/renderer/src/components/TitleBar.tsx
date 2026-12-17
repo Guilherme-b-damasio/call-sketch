@@ -64,11 +64,18 @@ interface TitleBarProps {
   onMinutes: () => void
 }
 
+/** No macOS os botoes da janela ficam a esquerda; no Windows/Linux, a direita. */
+const MAC = /Mac/i.test(navigator.userAgent)
+
 export function TitleBar({ state, brand = true, onSettings, onSession, onHistory, onMinutes }: TitleBarProps) {
   const sharing = state.share.state === 'on' || state.share.state === 'starting'
   const device = state.engine.device
   return (
-    <header className="drag flex h-12 shrink-0 items-center gap-3 border-b border-zinc-200/80 pl-4 pr-[150px] dark:border-white/6">
+    <header className={cx(
+        'drag flex h-12 shrink-0 items-center gap-3 border-b border-zinc-200/80 dark:border-white/6',
+        MAC ? 'pl-[84px] pr-3' : 'pl-4 pr-[150px]',
+      )}
+    >
       <div className="flex items-center gap-2">
         {brand ? (
           <>

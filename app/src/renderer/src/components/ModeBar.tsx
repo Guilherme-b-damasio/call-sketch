@@ -20,8 +20,9 @@ export const ModeBar = memo(function ModeBar({ modes, mode, activeMode, single =
   return (
     <nav
       aria-label="Modo de desenho"
-      className="flex shrink-0 items-center gap-1 overflow-x-auto border-b border-zinc-200/80 px-3 py-2 dark:border-white/6"
+      className="flex shrink-0 items-center gap-1 border-b border-zinc-200/80 px-3 py-2 dark:border-white/6"
     >
+      <div className="-m-1 flex min-w-0 flex-1 items-center gap-1 overflow-x-auto p-1">
       {all.map((m) => {
         const selected = m.id === mode
         const drawing = mode === AUTO && m.id === activeMode
@@ -46,7 +47,7 @@ export const ModeBar = memo(function ModeBar({ modes, mode, activeMode, single =
               />
             )}
             <ModeIcon id={m.id} className="relative size-3.5" />
-            <span className="relative">{m.name}</span>
+            <span className={cx('relative', !selected && 'hidden min-[1520px]:inline')}>{m.name}</span>
             {drawing && (
               <motion.span
                 layoutId="auto-dot"
@@ -57,7 +58,7 @@ export const ModeBar = memo(function ModeBar({ modes, mode, activeMode, single =
           </button>
         )
       })}
-      <span className="ml-auto" />
+      </div>
       {!rounding && <RoundButton speakers={speakers} />}
       {single && <NewTabButton modes={modes} />}
     </nav>
