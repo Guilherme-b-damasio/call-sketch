@@ -2,7 +2,7 @@ import { Cpu, Eraser, History, NotebookPen, Pause, PencilLine, PictureInPicture2
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useState } from 'react'
 import type { AppState } from '@shared/types'
-import { api } from '../hooks'
+import { api, IS_MAC } from '../hooks'
 import { LogoMark } from './Logo'
 import { cx, IconButton, SoundBars } from './ui'
 
@@ -64,9 +64,6 @@ interface TitleBarProps {
   onMinutes: () => void
 }
 
-/** No macOS os botoes da janela ficam a esquerda; no Windows/Linux, a direita. */
-const MAC = /Mac/i.test(navigator.userAgent)
-
 export function TitleBar({ state, brand = true, onSettings, onSession, onHistory, onMinutes }: TitleBarProps) {
   const sharing = state.share.state === 'on' || state.share.state === 'starting'
   const device = state.engine.device
@@ -74,7 +71,7 @@ export function TitleBar({ state, brand = true, onSettings, onSession, onHistory
     <header
       className={cx(
         'drag flex h-12 shrink-0 items-center gap-3 border-b border-zinc-200/80 dark:border-white/6',
-        MAC ? 'pl-[84px] pr-3' : 'pl-4 pr-[150px]',
+        IS_MAC ? 'pl-[84px] pr-3' : 'pl-4 pr-[150px]',
       )}
     >
       <div className="flex items-center gap-2">
