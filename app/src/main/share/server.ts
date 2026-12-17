@@ -58,7 +58,14 @@ const ALL_PER_MIN = 20 // de todo mundo junto (o id de quem assiste e inventado 
 const KEEP_SUGGESTIONS = 300
 const CURSOR_TTL = 4_000 // sem mexer o mouse ha esse tempo = some
 const MAX_CURSORS = 50
+const CURSOR_GAP_MS = 40 // por pessoa; quem manda mais rapido que isso e ignorado
 const COORD_MAX = 1e6
+
+/** JSON valido mas que nao e um objeto (null, numero, lista) vira erro de formato. */
+function asObject(v: unknown): Record<string, unknown> {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) throw new Error('formato')
+  return v as Record<string, unknown>
+}
 
 /** Tira caractere de controle e espaco sobrando. */
 function clean(s: unknown, max: number): string {
@@ -113,6 +120,8 @@ export class SessionServer extends EventEmitter<{ viewers: [number]; suggestion:
   private sentAll: number[] = []
   private cursors = new Map<string, Cursor & { at: number }>()
   private cursorTimer: NodeJS.Timeout | null = null
+  private cursorSeq = new Map<string, number>() // ultimo envio aceito por pessoa (descarta o que chegou atrasado)
+  private lastCursorJson = '[]'
   private readonly holdMs: number
   private readonly goneMs: number
 
@@ -261,7 +270,7 @@ export class SessionServer extends EventEmitter<{ viewers: [number]; suggestion:
     }
     let body: Record<string, unknown>
     try {
-      body = JSON.parse(raw) as Record<string, unknown>
+      body = asObject(JSON.parse(raw))
     } catch {
       return sendJson(res, { error: 'formato' }, 400)
     }
@@ -293,12 +302,21 @@ export class SessionServer extends EventEmitter<{ viewers: [number]; suggestion:
     if (!/^application\/json\b/i.test(req.headers['content-type'] ?? '')) return sendJson(res, { error: 'formato' }, 415)
     let body: Record<string, unknown>
     try {
-      body = JSON.parse(await readBody(req, BODY_MAX)) as Record<string, unknown>
+      body = asObject(JSON.parse(await readBody(req, BODY_MAX)))
     } catch {
       return sendJson(res, { error: 'formato' }, 400)
     }
     const id = clean(body.id, 40)
     if (!id || this.ended) return sendJson(res, { error: 'vazia' }, 400)
+    if (!this.seen.has(id)) return sendJson(res, { error: 'desconhecido' }, 403) // so quem esta assistindo (consultou o estado)
+    const n = Number(body.n)
+    if (Number.isFinite(n)) {
+      if (n <= (this.cursorSeq.get(id) ?? -1)) return sendJson(res, { ok: true }) // chegou atrasado: ja veio um mais novo
+      if (this.cursorSeq.size > 500) this.cursorSeq.clear()
+      this.cursorSeq.set(id, n)
+    }
+    const prev = this.cursors.get(id)
+    if (prev && Date.now() - prev.at < CURSOR_GAP_MS && body.gone !== true) return sendJson(res, { error: 'devagar' }, 429)
     if (body.gone === true) {
       this.cursors.delete(id)
     } else {
@@ -319,7 +337,12 @@ export class SessionServer extends EventEmitter<{ viewers: [number]; suggestion:
       this.cursorTimer = null
       const now = Date.now()
       for (const [id, c] of this.cursors) if (now - c.at > CURSOR_TTL) this.cursors.delete(id)
-      this.emit('cursors', [...this.cursors.values()].map(({ at: _at, ...c }) => c))
+      const list = [...this.cursors.values()].map(({ at: _at, ...c }) => c)
+      const json = JSON.stringify(list)
+      if (json !== this.lastCursorJson) {
+        this.lastCursorJson = json
+        this.emit('cursors', list)
+      }
       if (this.cursors.size) this.scheduleCursors() // segue conferindo quem parou de mexer
     }, 70)
   }

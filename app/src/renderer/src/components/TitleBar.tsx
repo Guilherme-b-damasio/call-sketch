@@ -71,7 +71,8 @@ export function TitleBar({ state, brand = true, onSettings, onSession, onHistory
   const sharing = state.share.state === 'on' || state.share.state === 'starting'
   const device = state.engine.device
   return (
-    <header className={cx(
+    <header
+      className={cx(
         'drag flex h-12 shrink-0 items-center gap-3 border-b border-zinc-200/80 dark:border-white/6',
         MAC ? 'pl-[84px] pr-3' : 'pl-4 pr-[150px]',
       )}

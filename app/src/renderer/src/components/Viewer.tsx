@@ -164,14 +164,23 @@ function useCursorSender(live: boolean): (p: { x: number; y: number } | null) =>
   const last = useRef(0)
   const pending = useRef<NodeJS.Timeout | null>(null)
   const latest = useRef<{ x: number; y: number } | null>(null)
+  const count = useRef(0)
+  const beat = useRef<NodeJS.Timeout | null>(null)
   const send = useCallback((body: object) => {
     void fetch('cursor', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ id: viewerId, name: savedViewerName() || 'Visitante', ...body }),
+      body: JSON.stringify({ id: viewerId, name: savedViewerName() || 'Visitante', n: ++count.current, ...body }),
     }).catch(() => {}) // cursor perdido nao faz falta
   }, [])
-  useEffect(() => () => void (pending.current && clearTimeout(pending.current)), [])
+  // parado em cima do desenho: repete a ultima posicao pra o cursor nao sumir do outro lado
+  useEffect(() => {
+    beat.current = setInterval(() => latest.current && send(latest.current), 2000)
+    return () => {
+      if (beat.current) clearInterval(beat.current)
+      if (pending.current) clearTimeout(pending.current)
+    }
+  }, [send])
   return useCallback(
     (p) => {
       if (!live) return

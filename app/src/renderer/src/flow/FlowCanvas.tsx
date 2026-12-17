@@ -34,10 +34,9 @@ import {
   toggleLock,
   toMermaid,
 } from '@shared/graph'
-import type { Layout } from '@shared/types'
+import type { Cursor, Layout } from '@shared/types'
 import { ExportMenu } from '../components/ExportMenu'
 import { cx, IconButton } from '../components/ui'
-import type { Cursor } from '@shared/types'
 import { Cursors } from '../components/Cursors'
 import { type ExportKind, runExport } from '../export'
 import { PALETTE } from '../mermaid'
