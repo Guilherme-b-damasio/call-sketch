@@ -38,6 +38,7 @@ import type { Cursor, Layout } from '@shared/types'
 import { ExportMenu } from '../components/ExportMenu'
 import { cx, IconButton } from '../components/ui'
 import { Cursors } from '../components/Cursors'
+import { IS_MAC } from '../hooks'
 import { type ExportKind, runExport } from '../export'
 import { PALETTE } from '../mermaid'
 import { type Box, computeLayout, groupBoxes } from './layout'
@@ -520,8 +521,9 @@ function Inner(p: FlowCanvasProps) {
         )}
 
         {p.editable && !p.compact && (
-          <p className="pointer-events-none absolute bottom-5 left-4 z-10 hidden text-[11px] text-zinc-400 lg:block dark:text-zinc-500">
-            Duplo clique edita ou cria · puxe das bolinhas para ligar · Del apaga · Ctrl+Z desfaz
+          // right-[31rem]: nao passa por tras da barra de ferramentas (cerca de 480px); se faltar lugar, corta com "..."
+          <p className="pointer-events-none absolute bottom-5 left-4 right-[31rem] z-10 hidden truncate text-[11px] text-zinc-400 lg:block dark:text-zinc-500">
+            Duplo clique edita ou cria · puxe das bolinhas para ligar · {IS_MAC ? 'Delete' : 'Del'} apaga · {IS_MAC ? '⌘Z' : 'Ctrl+Z'} desfaz
           </p>
         )}
       </div>

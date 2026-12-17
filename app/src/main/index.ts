@@ -468,6 +468,8 @@ ipcMain.handle('modes:open-folder', () => {
 // ------------------------------------------------------------------ ciclo
 
 app.whenReady().then(() => {
+  // no macOS o icone do Dock vem do pacote; rodando pelo codigo (npm run dev) ele seria o do Electron
+  if (process.platform === 'darwin') app.dock?.setIcon(appIcon)
   createMainWindow()
   void startEngine()
   sketcher.start()

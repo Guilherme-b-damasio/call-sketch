@@ -3,6 +3,9 @@ import type { AppState, Cursor, ModeInfo } from '@shared/types'
 
 export const api = window.api
 
+/** macOS: botoes da janela a esquerda e atalhos com Cmd. */
+export const IS_MAC = /Mac/i.test(navigator.userAgent)
+
 /** Estado vindo do processo principal (atualizado por push). */
 export function useAppState(): AppState | null {
   const [state, setState] = useState<AppState | null>(null)
