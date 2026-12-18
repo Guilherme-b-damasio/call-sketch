@@ -49,6 +49,7 @@ const share = new ShareSession(store, {
   binDir: join(app.getPath('userData'), 'bin'),
   modeName: (id) => modes.get(id)?.name ?? id,
   suggestions: () => settings.suggestions,
+  tunnel: () => settings.tunnel,
   onCursors: (c) => {
     if (mainWin && !mainWin.isDestroyed()) mainWin.webContents.send('cursors', c)
   },

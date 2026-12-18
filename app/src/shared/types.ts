@@ -163,6 +163,9 @@ export interface ShareInfo {
   viewers: number
 }
 
+/** Por onde o link da sessao chega na internet. 'auto' = ngrok se o usuario tiver, senao Cloudflare. */
+export type TunnelChoice = 'auto' | 'ngrok' | 'cloudflare'
+
 export interface Settings {
   backend: 'cli' | 'api' | 'openai'
   model: string // cli: sonnet|opus|haiku ; api: id do modelo
@@ -180,6 +183,7 @@ export interface Settings {
   pythonPath: string // vazio = automatico
   history: boolean // guarda as calls no PC pra rever depois
   suggestions: boolean // quem assiste a sessao pode mandar sugestoes
+  tunnel: TunnelChoice // por onde o link da sessao sai
   speakers: boolean // separa quem fala na call (baixa um modelo de ~26 MB na primeira vez)
 }
 
@@ -199,6 +203,7 @@ export const DEFAULT_SETTINGS: Settings = {
   pythonPath: '',
   history: true,
   suggestions: true,
+  tunnel: 'auto',
   speakers: true,
 }
 
