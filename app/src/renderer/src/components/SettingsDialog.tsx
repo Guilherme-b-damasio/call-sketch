@@ -408,7 +408,7 @@ export function SettingsDialog({ open, onClose }: { open: boolean; onClose: () =
               <Section title="Sessão compartilhada">
                 <Field
                   label="Túnel do link"
-                  hint="Automático usa o seu ngrok se ele estiver instalado e logado (rode “ngrok config add-authtoken …” uma vez); se não, a Cloudflare, sem conta. Vale na próxima vez que você compartilhar."
+                  hint="Automático usa o seu ngrok se ele estiver instalado e logado (rode “ngrok config add-authtoken …” uma vez); se não, a Cloudflare, sem conta. No ngrok grátis, quem abre o link vê antes um aviso do ngrok. Vale na próxima vez que você compartilhar."
                 >
                   <Select
                     value={s.tunnel}

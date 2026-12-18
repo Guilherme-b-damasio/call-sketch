@@ -112,6 +112,7 @@ export class ShareSession {
   private async openPublicTunnel(port: number): Promise<Tunnel> {
     const choice = this.opts.tunnel?.() ?? 'auto'
     const lost = () => this.onTunnelLost()
+    let ngrokNote = ''
     if (choice !== 'cloudflare') {
       const ngrok = await findNgrok()
       if (ngrok) {
@@ -121,16 +122,18 @@ export class ShareSession {
         } catch (e) {
           const why = e instanceof Error ? e.message : String(e)
           if (choice === 'ngrok') throw new Error(`ngrok: ${why}`)
-          this.store.setShare({ msg: `o ngrok não abriu (${why}); tentando pela Cloudflare...` })
+          if (this.stopping) throw new Error('sessão cancelada')
+          ngrokNote = `o ngrok não abriu (${why}); `
+          this.store.setShare({ msg: `${ngrokNote}tentando pela Cloudflare...` })
         }
       } else if (choice === 'ngrok') {
         throw new Error('não achei o ngrok neste computador. Instale e rode “ngrok config add-authtoken …”, ou escolha a Cloudflare nas configurações.')
       }
     }
     const bin = await ensureCloudflared(this.opts.binDir, (pct) =>
-      this.store.setShare({ msg: `baixando o túnel (só na primeira vez)... ${pct}%` }),
+      this.store.setShare({ msg: `${ngrokNote}baixando o túnel (só na primeira vez)... ${pct}%` }),
     )
-    this.store.setShare({ msg: 'conectando à Cloudflare...' })
+    this.store.setShare({ msg: `${ngrokNote}conectando à Cloudflare...` })
     return openTunnel(bin, port, lost)
   }
 

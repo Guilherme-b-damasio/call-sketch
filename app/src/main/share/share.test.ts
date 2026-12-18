@@ -7,7 +7,7 @@ import type { Cursor, ShareView } from '@shared/types'
 import { Store } from '../store'
 import { SessionServer, type StateReply } from './server'
 import { parseJoinLink, viewOf } from './session'
-import { cloudflaredAsset, scanNgrok } from './tunnel'
+import { cloudflaredAsset, runTunnel, scanNgrok } from './tunnel'
 
 function webDir(): string {
   const dir = mkdtempSync(join(tmpdir(), 'cs-web-'))
@@ -276,5 +276,12 @@ describe('ngrok', () => {
     expect(r.url).toBeUndefined()
     expect(r.lines).toEqual(['authentication failed: ERR_NGROK_4018', 'ERR_NGROK_4018'])
   })
-})
 
+  it('junta a linha do log cortada entre dois pedacos', async () => {
+    const line = '{"lvl":"info","msg":"started tunnel","url":"https://abc.ngrok-free.app"}'
+    const script = `process.stdout.write(${JSON.stringify(line.slice(0, 30))});setTimeout(()=>{process.stdout.write(${JSON.stringify(line.slice(30))}+"\\n");setTimeout(()=>{},3000)},200)`
+    const t = await runTunnel(process.execPath, ['-e', script], scanNgrok, () => {}, 5000, 'tempo')
+    expect(t.url).toBe('https://abc.ngrok-free.app')
+    t.stop()
+  })
+})

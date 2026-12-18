@@ -66,7 +66,7 @@ export interface TunnelScan {
 }
 
 /** Sobe o processo do tunel e espera ele dizer que conectou. `scan` le cada pedaco de log. */
-function runTunnel(
+export function runTunnel(
   bin: string,
   args: string[],
   scan: (text: string) => TunnelScan,
@@ -92,16 +92,21 @@ function runTunnel(
       } else resolve({ url, stop })
     }
     const timer = setTimeout(() => finish(url ? undefined : new Error(timeoutMsg)), timeoutMs)
-    const onData = (buf: Buffer) => {
-      const text = buf.toString()
+    // o log chega em pedacos que podem cortar uma linha no meio: so le linhas completas
+    const onData = (pending: { text: string }) => (buf: Buffer) => {
+      pending.text += buf.toString()
+      const cut = pending.text.lastIndexOf('\n')
+      if (cut < 0) return
+      const text = pending.text.slice(0, cut + 1)
+      pending.text = pending.text.slice(cut + 1)
       const r = scan(text)
       tail.push(...(r.lines ?? text.split('\n').filter(Boolean)))
       tail.splice(0, Math.max(0, tail.length - 6))
       url ??= r.url ?? null
       if (url && r.ready) finish()
     }
-    proc.stdout?.on('data', onData)
-    proc.stderr?.on('data', onData)
+    proc.stdout?.on('data', onData({ text: '' }))
+    proc.stderr?.on('data', onData({ text: '' }))
     proc.on('error', (e) => finish(e))
     proc.on('exit', (code) => {
       if (done) onClose() // caiu depois de aberto
@@ -145,7 +150,7 @@ export function scanNgrok(text: string): TunnelScan {
   return out
 }
 
-/** O ngrok instalado no computador (e ja com o authtoken dele), ou null se nao tiver. */
+/** O ngrok instalado no computador, ou null se nao tiver. Nao confere o authtoken: se faltar, o ngrok mesmo avisa ao abrir. */
 export async function findNgrok(): Promise<string | null> {
   try {
     await promisify(execFile)('ngrok', ['version'], { timeout: 5000, windowsHide: true })
