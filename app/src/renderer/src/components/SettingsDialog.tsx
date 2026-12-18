@@ -406,6 +406,20 @@ export function SettingsDialog({ open, onClose }: { open: boolean; onClose: () =
               </Section>
 
               <Section title="Sessão compartilhada">
+                <Field
+                  label="Túnel do link"
+                  hint="Automático usa o seu ngrok se ele estiver instalado e logado (rode “ngrok config add-authtoken …” uma vez); se não, a Cloudflare, sem conta. No ngrok grátis, quem abre o link vê antes um aviso do ngrok. Vale na próxima vez que você compartilhar."
+                >
+                  <Select
+                    value={s.tunnel}
+                    options={[
+                      { id: 'auto', name: 'Automático' },
+                      { id: 'ngrok', name: 'Só ngrok (o do meu computador)' },
+                      { id: 'cloudflare', name: 'Só Cloudflare' },
+                    ]}
+                    onChange={(v) => set('tunnel', v)}
+                  />
+                </Field>
                 <Field label="Sugestões de quem assiste" hint="Quem abre o link pode mandar uma sugestão. Ela só vira nota pra IA se você aceitar.">
                   <Toggle checked={s.suggestions} onChange={(v) => set('suggestions', v)} label="Sugestões de quem assiste" />
                 </Field>

@@ -3,6 +3,7 @@
  * Da um link https://<palavras>.trycloudflare.com que chega no servidor local do host,
  * passando por qualquer roteador (o PC so faz conexao de saida).
  * O cloudflared e baixado do GitHub oficial na primeira vez que alguem compartilha.
+ * Quem ja tem o ngrok instalado pode usar ele no lugar (openNgrok).
  */
 import { type ChildProcess, execFile, spawn } from 'node:child_process'
 import { Resolver } from 'node:dns/promises'
@@ -58,12 +59,23 @@ export interface Tunnel {
   stop(): void
 }
 
-/** Abre o tunel pro servidor local e espera a Cloudflare confirmar a conexao. */
-export function openTunnel(bin: string, port: number, onClose: () => void, timeoutMs = 45_000): Promise<Tunnel> {
+export interface TunnelScan {
+  url?: string // endereco publico, quando aparece no log
+  ready?: boolean // o provedor confirmou a conexao
+  lines?: string[] // linhas uteis pra mensagem de erro (padrao: as ultimas do log)
+}
+
+/** Sobe o processo do tunel e espera ele dizer que conectou. `scan` le cada pedaco de log. */
+export function runTunnel(
+  bin: string,
+  args: string[],
+  scan: (text: string) => TunnelScan,
+  onClose: () => void,
+  timeoutMs: number,
+  timeoutMsg: string,
+): Promise<Tunnel> {
   return new Promise((resolve, reject) => {
-    const proc: ChildProcess = spawn(bin, ['tunnel', '--no-autoupdate', '--url', `http://127.0.0.1:${port}`], {
-      windowsHide: true,
-    })
+    const proc: ChildProcess = spawn(bin, args, { windowsHide: true })
     let url: string | null = null
     let done = false
     const tail: string[] = []
@@ -79,25 +91,85 @@ export function openTunnel(bin: string, port: number, onClose: () => void, timeo
         reject(err ?? new Error('o túnel não abriu'))
       } else resolve({ url, stop })
     }
-    const timer = setTimeout(
-      () => finish(url ? undefined : new Error('o túnel demorou demais para abrir (rede bloqueando?)')),
-      timeoutMs,
-    )
-    const onData = (buf: Buffer) => {
-      const text = buf.toString()
-      tail.push(...text.split('\n').filter(Boolean))
+    const timer = setTimeout(() => finish(url ? undefined : new Error(timeoutMsg)), timeoutMs)
+    // o log chega em pedacos que podem cortar uma linha no meio: so le linhas completas
+    const onData = (pending: { text: string }) => (buf: Buffer) => {
+      pending.text += buf.toString()
+      const cut = pending.text.lastIndexOf('\n')
+      if (cut < 0) return
+      const text = pending.text.slice(0, cut + 1)
+      pending.text = pending.text.slice(cut + 1)
+      const r = scan(text)
+      tail.push(...(r.lines ?? text.split('\n').filter(Boolean)))
       tail.splice(0, Math.max(0, tail.length - 6))
-      url ??= URL_RE.exec(text)?.[0] ?? null
-      if (url && READY_RE.test(text)) finish()
+      url ??= r.url ?? null
+      if (url && r.ready) finish()
     }
-    proc.stdout?.on('data', onData)
-    proc.stderr?.on('data', onData) // o cloudflared escreve tudo no stderr
+    proc.stdout?.on('data', onData({ text: '' }))
+    proc.stderr?.on('data', onData({ text: '' }))
     proc.on('error', (e) => finish(e))
     proc.on('exit', (code) => {
       if (done) onClose() // caiu depois de aberto
       else finish(new Error(`o túnel fechou (código ${code}): ${tail.at(-1) ?? ''}`))
     })
   })
+}
+
+/** Abre o tunel da Cloudflare pro servidor local e espera ela confirmar a conexao. */
+export function openTunnel(bin: string, port: number, onClose: () => void, timeoutMs = 45_000): Promise<Tunnel> {
+  return runTunnel(
+    bin,
+    ['tunnel', '--no-autoupdate', '--url', `http://127.0.0.1:${port}`],
+    // o cloudflared escreve tudo no stderr
+    (text) => ({ url: URL_RE.exec(text)?.[0], ready: READY_RE.test(text) }),
+    onClose,
+    timeoutMs,
+    'o túnel demorou demais para abrir (rede bloqueando?)',
+  )
+}
+
+/** Le o log em JSON do ngrok: acha o endereco publico e guarda as mensagens de erro. */
+export function scanNgrok(text: string): TunnelScan {
+  const out: TunnelScan = {}
+  const lines: string[] = []
+  for (const raw of text.split('\n')) {
+    const line = raw.trim()
+    if (!line) continue
+    try {
+      const o = JSON.parse(line) as { msg?: string; url?: unknown; err?: unknown }
+      if (o.msg === 'started tunnel' && typeof o.url === 'string' && o.url.startsWith('https://')) {
+        out.url = o.url
+        out.ready = true
+      }
+      if (typeof o.err === 'string' && o.err !== 'nil') lines.push(o.err.replace(/\s+/g, ' ').trim())
+    } catch {
+      lines.push(line) // erro em texto puro
+    }
+  }
+  if (lines.length) out.lines = lines
+  return out
+}
+
+/** O ngrok instalado no computador, ou null se nao tiver. Nao confere o authtoken: se faltar, o ngrok mesmo avisa ao abrir. */
+export async function findNgrok(): Promise<string | null> {
+  try {
+    await promisify(execFile)('ngrok', ['version'], { timeout: 5000, windowsHide: true })
+    return 'ngrok'
+  } catch {
+    return null
+  }
+}
+
+/** Abre o tunel pelo ngrok do proprio usuario. Usa a conta e o authtoken que ele ja configurou. */
+export function openNgrok(bin: string, port: number, onClose: () => void, timeoutMs = 30_000): Promise<Tunnel> {
+  return runTunnel(
+    bin,
+    ['http', `127.0.0.1:${port}`, '--log=stdout', '--log-format=json'],
+    (text) => scanNgrok(text),
+    onClose,
+    timeoutMs,
+    'o ngrok demorou demais para abrir (rede bloqueando?)',
+  )
 }
 
 /**

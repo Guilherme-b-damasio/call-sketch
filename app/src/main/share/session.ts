@@ -1,8 +1,8 @@
 /** Liga servidor + tunel, publica cada desenho novo e entende os links de entrada. */
-import type { AppState, Cursor, ShareView } from '@shared/types'
+import type { AppState, Cursor, ShareView, TunnelChoice } from '@shared/types'
 import type { Store } from '../store'
 import { lanAddress, SessionServer } from './server'
-import { ensureCloudflared, openTunnel, type Tunnel, waitResolvable } from './tunnel'
+import { ensureCloudflared, findNgrok, openNgrok, openTunnel, type Tunnel, waitResolvable } from './tunnel'
 
 export const PROTOCOL = 'callsketch'
 
@@ -61,7 +61,7 @@ export class ShareSession {
 
   constructor(
     private readonly store: Store,
-    private readonly opts: { webDir: string; binDir: string; modeName: (id: string) => string; suggestions?: () => boolean; onCursors?: (c: Cursor[]) => void },
+    private readonly opts: { webDir: string; binDir: string; modeName: (id: string) => string; suggestions?: () => boolean; tunnel?: () => TunnelChoice; onCursors?: (c: Cursor[]) => void },
   ) {
     store.on('change', (s) => this.push(s))
   }
@@ -90,11 +90,7 @@ export class ShareSession {
       const lanUrl = lan ? `http://${lan}:${port}${server.prefix}` : undefined
       this.store.setShare({ lanUrl, msg: 'preparando o túnel...' })
 
-      const bin = await ensureCloudflared(this.opts.binDir, (pct) =>
-        this.store.setShare({ msg: `baixando o túnel (só na primeira vez)... ${pct}%` }),
-      )
-      this.store.setShare({ msg: 'conectando à Cloudflare...' })
-      const tunnel = await openTunnel(bin, port, () => this.onTunnelLost())
+      const tunnel = await this.openPublicTunnel(port)
       if (this.stopping) return tunnel.stop()
       this.tunnel = tunnel
       // so mostra o link quando ele ja abre pra quem clicar (se demorar demais, mostra assim mesmo)
@@ -110,6 +106,35 @@ export class ShareSession {
       this.store.setShare({ state: lanOnly ? 'on' : 'error', msg: lanOnly ? `só na mesma rede: ${msg}` : msg })
       if (!lanOnly) await this.stop(false)
     }
+  }
+
+  /** ngrok do usuario (se ele quiser ou tiver) ou Cloudflare. No automatico, o ngrok vem primeiro e a Cloudflare cobre se ele falhar. */
+  private async openPublicTunnel(port: number): Promise<Tunnel> {
+    const choice = this.opts.tunnel?.() ?? 'auto'
+    const lost = () => this.onTunnelLost()
+    let ngrokNote = ''
+    if (choice !== 'cloudflare') {
+      const ngrok = await findNgrok()
+      if (ngrok) {
+        this.store.setShare({ msg: 'conectando pelo ngrok...' })
+        try {
+          return await openNgrok(ngrok, port, lost)
+        } catch (e) {
+          const why = e instanceof Error ? e.message : String(e)
+          if (choice === 'ngrok') throw new Error(`ngrok: ${why}`)
+          if (this.stopping) throw new Error('sessão cancelada')
+          ngrokNote = `o ngrok não abriu (${why}); `
+          this.store.setShare({ msg: `${ngrokNote}tentando pela Cloudflare...` })
+        }
+      } else if (choice === 'ngrok') {
+        throw new Error('não achei o ngrok neste computador. Instale e rode “ngrok config add-authtoken …”, ou escolha a Cloudflare nas configurações.')
+      }
+    }
+    const bin = await ensureCloudflared(this.opts.binDir, (pct) =>
+      this.store.setShare({ msg: `${ngrokNote}baixando o túnel (só na primeira vez)... ${pct}%` }),
+    )
+    this.store.setShare({ msg: `${ngrokNote}conectando à Cloudflare...` })
+    return openTunnel(bin, port, lost)
   }
 
   async stop(reset = true): Promise<void> {

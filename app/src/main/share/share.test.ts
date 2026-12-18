@@ -7,7 +7,7 @@ import type { Cursor, ShareView } from '@shared/types'
 import { Store } from '../store'
 import { SessionServer, type StateReply } from './server'
 import { parseJoinLink, viewOf } from './session'
-import { cloudflaredAsset } from './tunnel'
+import { cloudflaredAsset, runTunnel, scanNgrok } from './tunnel'
 
 function webDir(): string {
   const dir = mkdtempSync(join(tmpdir(), 'cs-web-'))
@@ -258,5 +258,30 @@ describe('o que quem assiste recebe', () => {
     const view = viewOf(store.state, () => 'Processo')
     expect(JSON.stringify(view)).not.toContain('segredo')
     expect(view).toMatchObject({ activeMode: 'processo', modeName: 'Processo', mermaid: 'flowchart TD\n A-->B' })
+  })
+})
+
+describe('ngrok', () => {
+  it('acha o endereco publico no log em JSON', () => {
+    const log = [
+      '{"lvl":"info","msg":"starting web service","obj":"web","addr":"127.0.0.1:4040"}',
+      '{"lvl":"info","msg":"started tunnel","obj":"tunnels","name":"command_line","addr":"http://127.0.0.1:5123","url":"https://abc-def.ngrok-free.app"}',
+    ].join('\n')
+    expect(scanNgrok(log)).toEqual({ url: 'https://abc-def.ngrok-free.app', ready: true })
+  })
+
+  it('devolve o erro do ngrok (sem authtoken, por exemplo)', () => {
+    const log = '{"lvl":"eror","msg":"command failed","err":"authentication failed:   ERR_NGROK_4018"}\nERR_NGROK_4018'
+    const r = scanNgrok(log)
+    expect(r.url).toBeUndefined()
+    expect(r.lines).toEqual(['authentication failed: ERR_NGROK_4018', 'ERR_NGROK_4018'])
+  })
+
+  it('junta a linha do log cortada entre dois pedacos', async () => {
+    const line = '{"lvl":"info","msg":"started tunnel","url":"https://abc.ngrok-free.app"}'
+    const script = `process.stdout.write(${JSON.stringify(line.slice(0, 30))});setTimeout(()=>{process.stdout.write(${JSON.stringify(line.slice(30))}+"\\n");setTimeout(()=>{},3000)},200)`
+    const t = await runTunnel(process.execPath, ['-e', script], scanNgrok, () => {}, 5000, 'tempo')
+    expect(t.url).toBe('https://abc.ngrok-free.app')
+    t.stop()
   })
 })
